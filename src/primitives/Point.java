@@ -32,4 +32,5 @@ public class Point {
     public Vector substract(Point point){
         return this.get_xyz().subtract(point.get_xyz());
     }
+    int x = 0;
 }
