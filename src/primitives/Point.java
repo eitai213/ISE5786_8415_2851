@@ -24,13 +24,12 @@ public class Point {
         _xyz = xyz;
     }
 
-    public Double3 get_xyz() {
+    public Double3 get_point() {
         return _xyz;
     }
 
     // כאן תממשי את המתודות distance, distanceSquared, add ו-subtract
     public Vector substract(Point point){
-        return this.get_xyz().subtract(point.get_xyz());
+        return new Vector(this.get_point().subtract(point.get_point()));
     }
-    int x = 0;
 }
