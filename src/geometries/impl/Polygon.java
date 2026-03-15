@@ -61,7 +61,7 @@ public class Polygon extends Geometry {
         // Cross product of consecutive edges determines orientation.
         // All edge pairs must produce the same sign relative to the normal,
         // otherwise the polygon is concave or vertices are unordered.
-        boolean positive = edge1.crossProduct(edge2).dotProduct(n) > 0;
+        boolean positive = (edge1.crossProduct(edge2)).dotProduct(n) > 0;
         for (var i = 1; i < _size; ++i) {
             // Test that the point is in the same plane as calculated originally
             if (!isZero(vertices[i].subtract(vertices[0]).dotProduct(n)))

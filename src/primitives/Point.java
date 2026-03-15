@@ -25,6 +25,4 @@ public class Point {
     }
 
     // כאן תממשי את המתודות distance, distanceSquared, add ו-subtract
-
-
 }
