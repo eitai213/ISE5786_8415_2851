@@ -1,0 +1,57 @@
+package primitives;
+
+import java.util.Objects;
+
+/**
+ * Class Ray represents a semi-line in 3D space, defined by a starting point and a direction vector.
+ */
+public final class Ray {
+    /** The starting point of the ray */
+    private final Point _origin;
+    /** The normalized direction vector of the ray */
+    private final Vector _direction;
+
+    /**
+     * Constructor to initialize Ray with a given origin point and direction vector.
+     * The direction vector is normalized before being saved.
+     *
+     * @param origin    the starting point of the ray
+     * @param direction the direction vector of the ray (will be normalized)
+     */
+    public Ray(Point origin, Vector direction) {
+        this._origin = origin;
+        this._direction = direction.normalize();
+    }
+
+    /**
+     * Getter for the origin point.
+     *
+     * @return the origin point of the ray
+     */
+    public Point origin() {
+        return _origin;
+    }
+
+    /**
+     * Getter for the direction vector.
+     *
+     * @return the normalized direction vector of the ray
+     */
+    public Vector direction() {
+        return _direction;
+    }
+
+    @Override
+    public boolean equals(Object obj) {
+        if (this == obj) return true;
+        if (obj instanceof Ray other) {
+            return this._origin.equals(other._origin) && this._direction.equals(other._direction);
+        }
+        return false;
+    }
+
+    @Override
+    public String toString() {
+        return "Ray: origin=" + _origin + ", direction=" + _direction;
+    }
+}

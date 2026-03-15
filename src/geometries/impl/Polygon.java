@@ -23,7 +23,7 @@ public class Polygon extends Geometry {
     /** Ordered list of polygon vertices */
     protected final List<Point> _vertices;
     /** Plane containing the polygon */
-    protected final Plane       _plane;
+    protected final geometries.impl.Plane _plane;
     /** Number of vertices */
     private final int           _size;
 
@@ -50,7 +50,7 @@ public class Polygon extends Geometry {
 
         // Create the supporting plane using the first three vertices.
         // The plane stores the constant normal of the polygon.
-        _plane    = new Plane(vertices[0], vertices[1], vertices[2]);
+        _plane    = new geometries.impl.Plane(vertices[0], vertices[1], vertices[2]);
         if (_size == 3) return; // no need for more tests for a Triangle
 
         Vector  n        = _plane.getNormal(vertices[0]);
