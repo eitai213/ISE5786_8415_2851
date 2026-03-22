@@ -51,7 +51,7 @@ public class Point {
      * @param vector the vector to add to this point
      * @return a new Point representing the location after moving by the vector
      */
-    public final Point add(Vector vector) {
+    public Point add(Vector vector) {
         return new Point(this._xyz.add(vector._xyz));
     }
 
