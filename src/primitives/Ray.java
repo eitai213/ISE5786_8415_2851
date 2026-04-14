@@ -54,4 +54,24 @@ public final class Ray {
     public String toString() {
         return "Ray: origin=" + _origin + ", direction=" + _direction;
     }
+
+
+    /**
+     * Calculates a point on the ray at a given distance from the origin.
+     * P = P0 + t * v
+     *
+     * @param t the distance from the origin
+     * @return the calculated Point
+     */
+    public Point getPoint(double t) {
+        if (primitives.Util.isZero(t)) {
+            return _origin;
+        }
+        try {
+            return _origin.add(_direction.scale(t));
+        } catch (IllegalArgumentException e) {
+            // התמודדות עם מצב של t שיוצר וקטור אפס (כפי שהוגדר בבנאי של Vector)
+            return _origin;
+        }
+    }
 }

@@ -2,7 +2,9 @@ package geometries.impl;
 
 import static org.junit.jupiter.api.Assertions.*;
 import org.junit.jupiter.api.Test;
+import geometries.impl.Plane;
 import primitives.*;
+import java.util.List;
 
 /**
  * Unit tests for {@link geometries.impl.Plane} class.
@@ -64,5 +66,57 @@ class PlaneTests {
         Plane planeWithRef = new Plane(new Point(0, 0, 1), new Vector(0, 0, 1));
         assertEquals(new Vector(0, 0, 1), planeWithRef.getNormal(new Point(0, 0, 1)),
                 "Plane's normal at reference point is incorrect");
+    }
+
+    /**
+     * Test method for {@link geometries.impl.Plane#findIntersections(Ray)}.
+     */
+    @Test
+    void testFindIntersections() {
+        Plane plane = new Plane(new Point(0, 0, 1), new Vector(0, 0, 1)); // Plane Z=1
+
+        // ============ Equivalence Partitions Tests ==============
+        // EP01: Ray intersects the plane at one point
+        List<Point> result1 = plane.findIntersections(new Ray(new Point(0, 0, 0), new Vector(1, 1, 1)));
+        assertNotNull(result1, "ERROR: Ray should intersect the plane");
+        assertEquals(1, result1.size(), "ERROR: Wrong number of points");
+        assertEquals(List.of(new Point(1, 1, 1)), result1, "ERROR: Wrong intersection point");
+
+        // EP02: Ray does not intersect the plane
+        assertNull(plane.findIntersections(new Ray(new Point(0, 0, 0), new Vector(1, 1, -1))),
+                "ERROR: Ray should not intersect the plane");
+
+        // =============== Boundary Values Tests ==================
+        // **** Group 1: Ray is parallel to the plane
+        // BV01: Ray is included in the plane
+        assertNull(plane.findIntersections(new Ray(new Point(0, 0, 1), new Vector(1, 0, 0))),
+                "ERROR: Ray included in the plane should return null");
+
+        // BV02: Ray is not included in the plane
+        assertNull(plane.findIntersections(new Ray(new Point(0, 0, 2), new Vector(1, 0, 0))),
+                "ERROR: Ray parallel to the plane should return null");
+
+        // **** Group 2: Ray is orthogonal to the plane
+        // BV03: Ray starts before the plane
+        List<Point> result3 = plane.findIntersections(new Ray(new Point(0, 0, 0), new Vector(0, 0, 1)));
+        assertEquals(List.of(new Point(0, 0, 1)), result3,
+                "ERROR: Ray orthogonal starting before plane should return 1 point");
+
+        // BV04: Ray starts in the plane
+        assertNull(plane.findIntersections(new Ray(new Point(0, 0, 1), new Vector(0, 0, 1))),
+                "ERROR: Ray orthogonal starting in plane should return null");
+
+        // BV05: Ray starts after the plane
+        assertNull(plane.findIntersections(new Ray(new Point(0, 0, 2), new Vector(0, 0, 1))),
+                "ERROR: Ray orthogonal starting after plane should return null");
+
+        // **** Group 3: Ray begins on the plane (but is not parallel or orthogonal)
+        // BV06: Ray begins on the plane
+        assertNull(plane.findIntersections(new Ray(new Point(1, 1, 1), new Vector(1, 1, 1))),
+                "ERROR: Ray starting on the plane should return null");
+
+        // BV07: Ray begins at the reference point of the plane
+        assertNull(plane.findIntersections(new Ray(new Point(0, 0, 1), new Vector(1, 1, 1))),
+                "ERROR: Ray starting at reference point should return null");
     }
 }

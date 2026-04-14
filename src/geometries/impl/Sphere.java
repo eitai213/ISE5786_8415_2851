@@ -1,22 +1,15 @@
 package geometries.impl;
 
 import primitives.Point;
+import primitives.Ray;
 import primitives.Vector;
+import java.util.List;
+import static primitives.Util.alignZero;
 
-/**
- * Sphere represents a 3D sphere in space.
- */
 public final class Sphere extends RadialGeometry {
 
-    /** The center point of the sphere */
     private final Point _center;
 
-    /**
-     * Constructor for Sphere.
-     *
-     * @param center the center point of the sphere
-     * @param radius the radius of the sphere
-     */
     public Sphere(Point center, double radius) {
         super(radius);
         this._center = center;
@@ -24,7 +17,43 @@ public final class Sphere extends RadialGeometry {
 
     @Override
     public Vector getNormal(Point point) {
-        // According to stage 1 instructions, return null for now
+        Vector n = point.subtract(_center);
+        return n.normalize();
+    }
+
+    @Override
+    public List<Point> findIntersections(Ray ray) {
+        Point P0 = ray.origin();
+        Vector v = ray.direction();
+
+        if (P0.equals(_center)) {
+            return List.of(ray.getPoint(_radius));
+        }
+
+        Vector U = _center.subtract(P0);
+        double tm = alignZero(v.dotProduct(U));
+        double d = alignZero(Math.sqrt(U.lengthSquared() - tm * tm));
+
+        // הקרן מחוץ לכדור או משיקה לו
+        if (d >= _radius) {
+            return null;
+        }
+
+        double th = alignZero(Math.sqrt(_radiusSquared - d * d));
+        double t1 = alignZero(tm - th);
+        double t2 = alignZero(tm + th);
+
+        // מחזירים רק t חיובי (בכיוון הקרן)
+        if (t1 > 0 && t2 > 0) {
+            return List.of(ray.getPoint(t1), ray.getPoint(t2));
+        }
+        if (t1 > 0) {
+            return List.of(ray.getPoint(t1));
+        }
+        if (t2 > 0) {
+            return List.of(ray.getPoint(t2));
+        }
+
         return null;
     }
 }

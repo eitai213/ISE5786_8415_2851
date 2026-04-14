@@ -4,6 +4,8 @@ import primitives.Point;
 import primitives.Ray;
 import primitives.Vector;
 
+import java.util.List;
+
 /**
  * Tube represents an infinite 3D tube (cylinder) in space.
  */
@@ -27,5 +29,10 @@ public class Tube extends RadialGeometry {
     public Vector getNormal(Point point) {
         // According to stage 1 instructions, return null for now
         return null;
+    }
+
+    @Override
+    public List<Point> findIntersections(Ray ray) {
+        return List.of();
     }
 }

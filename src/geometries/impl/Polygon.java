@@ -1,5 +1,6 @@
 package geometries.impl;
 
+import static primitives.Util.alignZero;
 import static primitives.Util.isZero;
 
 import java.util.List;
@@ -76,4 +77,47 @@ public class Polygon extends Geometry {
 
     @Override
     public Vector getNormal(Point point) { return _plane.getNormal(point); }
+
+
+
+    @Override
+    public List<Point> findIntersections(Ray ray) {
+        List<Point> planeIntersections = _plane.findIntersections(ray);
+        if (planeIntersections == null) {
+            return null;
+        }
+
+        Point P0 = ray.origin();
+        Vector v = ray.direction();
+
+        boolean positive = false;
+        boolean negative = false;
+
+        for (int i = 0; i < _size; i++) {
+            Point p1 = _vertices.get(i);
+            Point p2 = _vertices.get((i + 1) % _size);
+
+            Vector v1 = p1.subtract(P0);
+            Vector v2 = p2.subtract(P0);
+            Vector n = v1.crossProduct(v2).normalize();
+
+            double sign = alignZero(v.dotProduct(n));
+
+            // פגיעה על השפה ממש
+            if (isZero(sign)) {
+                return null;
+            }
+
+            if (sign > 0) positive = true;
+            else negative = true;
+
+            // אם הסימנים התחלפו, הנקודה מחוץ למצולע
+            if (positive && negative) {
+                return null;
+            }
+        }
+
+        return planeIntersections;
+    }
+
 }

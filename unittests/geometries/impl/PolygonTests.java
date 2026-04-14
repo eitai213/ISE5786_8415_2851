@@ -3,12 +3,15 @@ package geometries.impl;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 import primitives.Point;
 import primitives.Vector;
+import primitives.Ray;
 
 /**
  * Unit tests for class {@link Polygon}.
@@ -61,33 +64,33 @@ class PolygonTests {
 
       // TC01: Correct convex quadrilateral with vertices in correct order
       assertDoesNotThrow(() -> new Polygon(POINT_Z, POINT_X, POINT_Y, POINT1),
-                         "Failed constructing a correct polygon");
+              "Failed constructing a correct polygon");
 
       // TC02: Wrong vertices order
       assertThrows(IllegalArgumentException.class, () -> new Polygon(POINT_Z, POINT_Y, POINT_X, POINT1),
-                   "Constructed a polygon with wrong order of vertices");
+              "Constructed a polygon with wrong order of vertices");
 
       // TC03: Vertices not in the same plane
       assertThrows(IllegalArgumentException.class, () -> new Polygon(POINT_Z, POINT_X, POINT_Y, POINT2),
-                   "Constructed a polygon with vertices that are not in the same plane");
+              "Constructed a polygon with vertices that are not in the same plane");
 
       // TC04: Concave quadrilateral
       assertThrows(IllegalArgumentException.class, () -> new Polygon(POINT_Z, POINT_X, POINT_Y, POINT3),
-                   "Constructed a concave polygon");
+              "Constructed a concave polygon");
 
       // =============== Boundary Values Tests ==================
 
       // TC11: Vertex on a side
       assertThrows(IllegalArgumentException.class, () -> new Polygon(POINT_Z, POINT_X, POINT_Y, POINT4),
-                   "Constructed a polygon with a vertex on a side");
+              "Constructed a polygon with a vertex on a side");
 
       // TC12: Last point equals first point
       assertThrows(IllegalArgumentException.class, () -> new Polygon(POINT_Z, POINT_X, POINT_Y, POINT_Z),
-                   "Constructed a polygon with duplicate first/last vertex");
+              "Constructed a polygon with duplicate first/last vertex");
 
       // TC13: Co-located points
       assertThrows(IllegalArgumentException.class, () -> new Polygon(POINT_Z, POINT_X, POINT_Y, POINT_Y),
-                   "Constructed a polygon with co-located vertices");
+              "Constructed a polygon with co-located vertices");
    }
 
    /**
@@ -99,7 +102,7 @@ class PolygonTests {
    void testGetNormal() {
       // ============ Equivalence Partitions Tests ==============
       Point[] pts     =
-         { POINT_Z, POINT_X, POINT_Y, POINT1 };
+              { POINT_Z, POINT_X, POINT_Y, POINT1 };
       Polygon polygon = new Polygon(pts);
       // Ensure method does not throw exception
       assertDoesNotThrow(() -> polygon.getNormal(POINT_Z), "getNormal() threw unexpected exception");
@@ -111,5 +114,40 @@ class PolygonTests {
          Vector edge = pts[i].subtract(pts[i == 0 ? pts.length - 1 : i - 1]);
          assertEquals(0d, result.dotProduct(edge), DELTA, "Polygon normal is not orthogonal to an edge");
       }
+   }
+
+   /**
+    * Test method for {@link Polygon#findIntersections(Ray)}.
+    */
+   @Test
+   void testFindIntersections() {
+      Polygon polygon = new Polygon(new Point(0, 0, 1), new Point(1, 0, 1), new Point(1, 1, 1), new Point(0, 1, 1));
+
+      // ============ Equivalence Partitions Tests ==============
+      // EP01: Ray intersects inside the polygon
+      List<Point> result = polygon.findIntersections(new Ray(new Point(0.5, 0.5, 0), new Vector(0, 0, 1)));
+      assertNotNull(result, "ERROR: Ray should intersect inside polygon");
+      assertEquals(List.of(new Point(0.5, 0.5, 1)), result, "ERROR: Wrong intersection point");
+
+      // EP02: Ray intersects outside against an edge
+      assertNull(polygon.findIntersections(new Ray(new Point(0.5, -1, 0), new Vector(0, 0, 1))),
+              "ERROR: Ray outside against edge should return null");
+
+      // EP03: Ray intersects outside against a vertex
+      assertNull(polygon.findIntersections(new Ray(new Point(-1, -1, 0), new Vector(0, 0, 1))),
+              "ERROR: Ray outside against vertex should return null");
+
+      // =============== Boundary Values Tests ==================
+      // BV01: Ray intersects exactly on an edge
+      assertNull(polygon.findIntersections(new Ray(new Point(0.5, 0, 0), new Vector(0, 0, 1))),
+              "ERROR: Ray on edge should return null");
+
+      // BV02: Ray intersects exactly in a vertex
+      assertNull(polygon.findIntersections(new Ray(new Point(0, 0, 0), new Vector(0, 0, 1))),
+              "ERROR: Ray in vertex should return null");
+
+      // BV03: Ray intersects on an edge continuation
+      assertNull(polygon.findIntersections(new Ray(new Point(-0.5, 0, 0), new Vector(0, 0, 1))),
+              "ERROR: Ray on edge continuation should return null");
    }
 }
