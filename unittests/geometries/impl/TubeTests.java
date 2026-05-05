@@ -23,7 +23,8 @@ class TubeTests {
         // EP01: Point on the tube surface in front of the ray's origin
         // The ray starts at (0,0,0) and goes towards Z.
         // We pick a point at Z=1 (in front of origin) on the surface (X=1).
-        assertEquals(new Vector(1, 0, 0), tube.getNormal(new Point(1, 0, 1)),
+        assertEquals(new Vector(1, 0, 0),
+                tube.getNormal(new Point(1, 0, 1)),
                 "Normal on the tube surface (in front of the ray) is incorrect");
 
         // EP02: Point on the tube surface behind the ray's origin

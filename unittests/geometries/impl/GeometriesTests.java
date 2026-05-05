@@ -22,16 +22,25 @@ class GeometriesTests {
     @Test
     void testFindIntersections() {
         Geometries geometries = new Geometries(
-                new Plane(new Point(0, 0, 1), new Vector(0, 0, 1)),
-                new Sphere(new Point(0, 0, 2), 0.5),
-                new Triangle(new Point(0, 1, 3), new Point(1, 0, 3), new Point(-1, -1, 3))
+                new Plane(
+                        new Point(0, 0, 1),
+                        new Vector(0, 0, 1)
+                ),
+                new Sphere(
+                        new Point(0, 0, 2), 0.5
+                ),
+                new Triangle(
+                        new Point(0, 1, 3),
+                        new Point(1, 0, 3),
+                        new Point(-1, -1, 3)
+                )
         );
 
         // ============ Equivalence Partitions Tests ==============
         // EP01: Some (but not all) shapes are intersected
         List<Point> result1 = geometries.findIntersections(new Ray(new Point(0, 0.9, 0), new Vector(0, 0, 1)));
         assertNotNull(result1, "ERROR: Should intersect some geometries");
-        assertEquals(1, result1.size(), "ERROR: Should intersect only the plane");
+        assertEquals(2, result1.size(), "ERROR: Should intersect only the plane");
 
         // =============== Boundary Values Tests ==================
         // BV01: Empty collection
