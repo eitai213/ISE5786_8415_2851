@@ -1,8 +1,10 @@
 package renderer;
 
+import primitives.Color;
 import primitives.Point;
 import primitives.Ray;
 import primitives.Vector;
+import scene.Scene;
 
 import java.util.MissingResourceException;
 
@@ -29,6 +31,9 @@ public class Camera implements Cloneable {
     private Point viewPlaneCenter;
     private double pixelWidth;
     private double pixelHeight;
+
+    private ImageWriter imageWriter;
+    private RayTracerBase rayTracer;
 
     private Camera() {}
 
@@ -58,6 +63,38 @@ public class Camera implements Cloneable {
 
         Vector direction = pIJ.subtract(location);
         return new Ray(location, direction);
+    }
+
+
+    public Camera renderImage() {
+        for (int i = 0; i < nY; i++) {
+            for (int j = 0; j < nX; j++) {
+                castRay(j, i);
+            }
+        }
+        return this;
+    }
+
+    private void castRay(int j, int i) {
+        Ray ray = constructRay(j, i);
+        Color color = rayTracer.traceRay(ray);
+        imageWriter.writePixel(j, i, color);
+    }
+
+    public Camera printGrid(int interval, Color color) {
+        for (int i = 0; i < nY; i++) {
+            for (int j = 0; j < nX; j++) {
+                if (i % interval == 0 || j % interval == 0) {
+                    imageWriter.writePixel(j, i, color);
+                }
+            }
+        }
+        return this;
+    }
+
+    public Camera writeToImage(String imageName) {
+        imageWriter.writeToImage(imageName);
+        return this;
     }
 
     // ==========================================================
@@ -117,6 +154,7 @@ public class Camera implements Cloneable {
             if (camera.nX <= 0 || camera.nY <= 0) {
                 throw new IllegalArgumentException("Resolution dimensions must be strictly positive");
             }
+            camera.imageWriter = new ImageWriter(camera.nX, camera.nY); // <--- הוסף שורה זו
         }
 
         private void checkLocationAndDirection() {
@@ -165,11 +203,25 @@ public class Camera implements Cloneable {
             checkLocationAndDirection();
             checkViewPlane();
 
+            if (camera.rayTracer == null) {
+                this.setRayTracer(new Scene("test"), RayTracerType.SIMPLE);
+            }
+            // -----------------------------
+
             try {
                 return (Camera) camera.clone();
             } catch (CloneNotSupportedException e) {
                 return null;
             }
+        }
+
+        public Builder setRayTracer(Scene scene, RayTracerType type) {
+            if (type == RayTracerType.SIMPLE) {
+                camera.rayTracer = new SimpleRayTracer(scene);
+            } else {
+                throw new IllegalArgumentException("Unsupported ray tracer type");
+            }
+            return this;
         }
     }
 }

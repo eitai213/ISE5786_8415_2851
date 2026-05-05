@@ -1,5 +1,6 @@
 package primitives;
 
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -74,4 +75,31 @@ public final class Ray {
             return _origin;
         }
     }
+
+    /**
+     * Finds the closest point to the ray's origin from a given list of points.
+     *
+     * @param points list of points to check
+     * @return the closest point, or null if the list is null or empty
+     */
+    public Point findClosestPoint(List<Point> points) {
+        if (points == null || points.isEmpty()) {
+            return null;
+        }
+
+        Point closest = null;
+        double minDistanceSq = Double.POSITIVE_INFINITY; // Initialize to infinity
+
+        for (Point p : points) {
+            double distSq = p.distanceSquared(_origin); // Use squared distance for performance
+            if (distSq < minDistanceSq) {
+                minDistanceSq = distSq;
+                closest = p;
+            }
+        }
+
+        return closest;
+    }
+
+
 }
