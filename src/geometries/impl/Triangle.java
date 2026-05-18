@@ -12,10 +12,16 @@ public final class Triangle extends Polygon {
     public Triangle(Point p1, Point p2, Point p3) {
         super(p1, p2, p3);
     }
-
+    /**
+     * Calculates the intersections of a ray with the triangle.
+     * Implements the protected helper method as part of the NVI pattern.
+     *
+     * @param ray the ray intersecting the triangle
+     * @return a list of intersections, or null if no intersections are found
+     */
     @Override
-    public List<Point> findIntersections(Ray ray) {
-        // קודם בודקים אם יש חיתוך עם המישור של המשולש
+    protected List<Intersection> calcIntersectionsHelper(Ray ray) {
+        // First, check if there is an intersection with the plane of the triangle
         List<Point> planeIntersections = _plane.findIntersections(ray);
         if (planeIntersections == null) {
             return null;
@@ -36,14 +42,15 @@ public final class Triangle extends Polygon {
         double s2 = alignZero(v.dotProduct(n2));
         double s3 = alignZero(v.dotProduct(n3));
 
-        // נקודת החיתוך נמצאת בדיוק על אחת הצלעות או הקודקודים
+        // The intersection point is exactly on one of the edges or vertices
         if (isZero(s1) || isZero(s2) || isZero(s3)) {
             return null;
         }
 
-        // נמצא בתוך המשולש רק אם לכל המכפלות יש אותו סימן
+        // The point is inside the triangle only if all dot products have the same sign
         if ((s1 > 0 && s2 > 0 && s3 > 0) || (s1 < 0 && s2 < 0 && s3 < 0)) {
-            return planeIntersections;
+            // Wrap the point found by the plane with an Intersection object containing 'this' triangle
+            return List.of(new Intersection(this, planeIntersections.get(0)));
         }
 
         return null;

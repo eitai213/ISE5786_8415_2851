@@ -56,9 +56,16 @@ public class Tube extends RadialGeometry {
         // Return the normalized vector
         return normal.normalize();
     }
-
+    /**
+     * Calculates the intersections of a ray with the infinite tube.
+     * Implements the protected helper method as part of the NVI pattern.
+     *
+     * @param ray the ray intersecting the tube
+     * @return a list of intersections, or null if no intersections are found
+     */
     @Override
-    public List<Point> findIntersections(Ray ray) {
-        return List.of();
+    protected List<Intersection> calcIntersectionsHelper(Ray ray) {
+        // According to the stage instructions, return null for now (unless doing the bonus)
+        return null;
     }
 }

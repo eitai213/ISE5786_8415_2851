@@ -61,5 +61,6 @@ class GeometriesTests {
         List<Point> result4 = geometries.findIntersections(new Ray(new Point(0, 0, 0), new Vector(0, 0, 1)));
         assertNotNull(result4, "ERROR: Should intersect all geometries");
         assertEquals(4, result4.size(), "ERROR: Should intersect plane (1), sphere (2), and triangle (1)");
+
     }
 }

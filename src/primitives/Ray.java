@@ -1,5 +1,7 @@
 package primitives;
 
+import geometries.api.Intersectable;
+
 import java.util.List;
 import java.util.Objects;
 
@@ -101,5 +103,29 @@ public final class Ray {
         return closest;
     }
 
+    // --- Add these methods to the Ray class ---
+
+    /**
+     * Finds the closest intersection from a given list of intersections.
+     * * @param intersections list of intersections to check
+     * @return the closest intersection, or null if the list is null or empty
+     */
+    public Intersectable.Intersection findClosestIntersection(List<Intersectable.Intersection> intersections) {
+        if (intersections == null || intersections.isEmpty()) {
+            return null;
+        }
+
+        Intersectable.Intersection closest = null;
+        double minDistanceSq = Double.POSITIVE_INFINITY;
+
+        for (Intersectable.Intersection intersection : intersections) {
+            double distSq = intersection.point.distanceSquared(_origin);
+            if (distSq < minDistanceSq) {
+                minDistanceSq = distSq;
+                closest = intersection;
+            }
+        }
+        return closest;
+    }
 
 }

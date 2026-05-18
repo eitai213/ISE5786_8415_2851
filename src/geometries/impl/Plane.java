@@ -31,18 +31,25 @@ public final class Plane extends Geometry {
         return _normal;
     }
 
+    /**
+     * Calculates the intersections of a ray with the plane.
+     * Implements the protected helper method as part of the NVI pattern.
+     *
+     * @param ray the ray intersecting the plane
+     * @return a list of intersections, or null if no intersections are found
+     */
     @Override
-    public List<Point> findIntersections(Ray ray) {
+    protected List<Intersection> calcIntersectionsHelper(Ray ray) {
         Point P0 = ray.origin();
         Vector v = ray.direction();
         Vector n = _normal;
 
         if (_point.equals(P0)) {
-            return null; // הקרן מתחילה בנקודת הייחוס של המישור
+            return null; // The ray starts exactly at the plane's reference point
         }
 
         double nv = alignZero(n.dotProduct(v));
-        // הקרן מקבילה או מוכלת במישור
+        // The ray is parallel to or contained within the plane
         if (isZero(nv)) {
             return null;
         }
@@ -50,9 +57,9 @@ public final class Plane extends Geometry {
         double nQMinusP0 = alignZero(n.dotProduct(_point.subtract(P0)));
         double t = alignZero(nQMinusP0 / nv);
 
-        // יש חיתוך רק אם הוא בכיוון הקרן בהחלט (ולא בראשית)
+        // There is an intersection only if it is strictly in the direction of the ray
         if (t > 0) {
-            return List.of(ray.getPoint(t));
+            return List.of(new Intersection(this, ray.getPoint(t)));
         }
 
         return null;

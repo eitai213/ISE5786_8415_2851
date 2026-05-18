@@ -79,9 +79,16 @@ public class Polygon extends Geometry {
     public Vector getNormal(Point point) { return _plane.getNormal(point); }
 
 
-
+    /**
+     * Calculates the intersections of a ray with the polygon.
+     * Implements the protected helper method as part of the NVI pattern.
+     *
+     * @param ray the ray intersecting the polygon
+     * @return a list of intersections, or null if no intersections are found
+     */
     @Override
-    public List<Point> findIntersections(Ray ray) {
+    protected List<Intersection> calcIntersectionsHelper(Ray ray) {
+        // Find intersection with the containing plane
         List<Point> planeIntersections = _plane.findIntersections(ray);
         if (planeIntersections == null) {
             return null;
@@ -103,7 +110,7 @@ public class Polygon extends Geometry {
 
             double sign = alignZero(v.dotProduct(n));
 
-            // פגיעה על השפה ממש
+            // A hit exactly on the edge of the polygon
             if (isZero(sign)) {
                 return null;
             }
@@ -111,13 +118,14 @@ public class Polygon extends Geometry {
             if (sign > 0) positive = true;
             else negative = true;
 
-            // אם הסימנים התחלפו, הנקודה מחוץ למצולע
+            // If signs have changed, the point is outside the polygon
             if (positive && negative) {
                 return null;
             }
         }
 
-        return planeIntersections;
+        // Wrap the point found by the plane with an Intersection object containing 'this' polygon
+        return List.of(new Intersection(this, planeIntersections.get(0)));
     }
 
 }

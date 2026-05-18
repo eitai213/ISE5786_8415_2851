@@ -21,20 +21,27 @@ public final class Sphere extends RadialGeometry {
         return n.normalize();
     }
 
+    /**
+     * Calculates the intersections of a ray with the sphere.
+     * Implements the protected helper method as part of the NVI pattern.
+     *
+     * @param ray the ray intersecting the sphere
+     * @return a list of intersections, or null if no intersections are found
+     */
     @Override
-    public List<Point> findIntersections(Ray ray) {
+    protected List<Intersection> calcIntersectionsHelper(Ray ray) {
         Point P0 = ray.origin();
         Vector v = ray.direction();
 
         if (P0.equals(_center)) {
-            return List.of(ray.getPoint(_radius));
+            return List.of(new Intersection(this, ray.getPoint(_radius)));
         }
 
         Vector U = _center.subtract(P0);
         double tm = alignZero(v.dotProduct(U));
         double d = alignZero(Math.sqrt(U.lengthSquared() - tm * tm));
 
-        // הקרן מחוץ לכדור או משיקה לו
+        // The ray is outside the sphere or tangent to it
         if (d >= _radius) {
             return null;
         }
@@ -43,15 +50,15 @@ public final class Sphere extends RadialGeometry {
         double t1 = alignZero(tm - th);
         double t2 = alignZero(tm + th);
 
-        // מחזירים רק t חיובי (בכיוון הקרן)
+        // Return only positive t values (in the direction of the ray)
         if (t1 > 0 && t2 > 0) {
-            return List.of(ray.getPoint(t1), ray.getPoint(t2));
+            return List.of(new Intersection(this, ray.getPoint(t1)), new Intersection(this, ray.getPoint(t2)));
         }
         if (t1 > 0) {
-            return List.of(ray.getPoint(t1));
+            return List.of(new Intersection(this, ray.getPoint(t1)));
         }
         if (t2 > 0) {
-            return List.of(ray.getPoint(t2));
+            return List.of(new Intersection(this, ray.getPoint(t2)));
         }
 
         return null;

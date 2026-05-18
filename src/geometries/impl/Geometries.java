@@ -37,14 +37,25 @@ public class Geometries extends Intersectable {
         this._geometries.addAll(List.of(geometries));
     }
 
+    /**
+     * Calculates the intersections of a ray with all geometries in the collection.
+     * Implements the protected helper method as part of the NVI pattern.
+     *
+     * @param ray the ray intersecting the geometries
+     * @return a list of intersections (each containing the geometry and the point),
+     * or null if no intersections are found
+     */
     @Override
-    public List<Point> findIntersections(Ray ray) {
-        List<Point> result = null;
+    protected List<Intersection> calcIntersectionsHelper(Ray ray) {
+        List<Intersection> result = null;
 
         for (Intersectable geo : _geometries) {
-            List<Point> geoIntersections = geo.findIntersections(ray);
+            // Call the public method that returns a list of Intersections
+            List<Intersection> geoIntersections = geo.calcIntersections(ray);
+
             if (geoIntersections != null) {
-                // יוצרים את הרשימה רק אם מצאנו חיתוך בפועל (כדי לחסוך בהקצאות זיכרון)
+                // Initialize the result list only when an intersection is actually found.
+                // This prevents unnecessary memory allocations for rays that don't intersect anything.
                 if (result == null) {
                     result = new LinkedList<>();
                 }

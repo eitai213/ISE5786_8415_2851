@@ -1,5 +1,6 @@
 package renderer;
 
+import geometries.api.Intersectable;
 import primitives.Color;
 import primitives.Point;
 import primitives.Ray;
@@ -13,19 +14,29 @@ class SimpleRayTracer extends RayTracerBase {
     }
 
     @Override
-    Color traceRay(Ray ray) {
-        List<Point> intersections = _scene.geometries.findIntersections(ray);
+    public Color traceRay(Ray ray) {
+        // Use the new NVI method calcIntersections instead of findIntersections
+        var intersections = _scene.geometries.calcIntersections(ray);
 
         if (intersections == null || intersections.isEmpty()) {
             return _scene.background;
         }
 
-        Point closestPoint = ray.findClosestPoint(intersections);
-        return calcColor(closestPoint);
+        // Find the closest Intersection object
+        Intersectable.Intersection closest = ray.findClosestIntersection(intersections);
+        return calcColor(closest);
     }
 
-    private Color calcColor(Point intersection) {
-        // Currently returns just the ambient light[cite: 13]
-        return _scene.ambientLight.getIntensity();
+    /**
+     * Calculates the color at a specific intersection point.
+     * * @param intersection the intersection containing the geometry and point
+     * @return the calculated color
+     */
+    private Color calcColor(Intersectable.Intersection intersection) {
+        // Calculated color = Ambient * kA + Emission
+        return _scene.ambientLight.getIntensity()
+                .scale(intersection.material.kA)
+                .add(intersection.geometry.getEmission());
     }
+
 }
