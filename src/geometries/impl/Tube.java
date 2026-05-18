@@ -68,9 +68,4 @@ public class Tube extends RadialGeometry {
         // According to the stage instructions, return null for now (unless doing the bonus)
         return null;
     }
-
-    @Override
-    public List<Point> findIntersections(Ray ray) {
-        return null;
-    }
 }

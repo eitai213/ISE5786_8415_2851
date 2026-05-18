@@ -3,28 +3,27 @@ package lighting;
 import primitives.Color;
 
 /**
- * Represents the ambient lighting in the scene.
+ * Represents the ambient (background) lighting in the scene.
+ * <p>
+ * Ambient light models the light that has been reflected so many times in the
+ * scene that it can be approximated as being uniform from every direction. It
+ * does not have a position or direction and is therefore not a
+ * {@link LightSource}.
+ * <p>
+ * The intensity and its accessor live in the abstract base class {@link Light};
+ * this class only adapts the constructor and provides the
+ * {@link #NONE} constant.
  */
-public class AmbientLight {
+public class AmbientLight extends Light {
 
-    private final Color _intensity;
-
-    /** Constant for no ambient light (Black color) */
+    /** Constant for no ambient light (Black color). */
     public static final AmbientLight NONE = new AmbientLight(Color.BLACK);
 
     /**
-     * Constructor for AmbientLight.
-     * @param color the color/intensity of the ambient light
+     * Constructs an ambient light with the given intensity {@code I_A}.
+     * @param iA the intensity (color) of the ambient light
      */
-    public AmbientLight(Color color) {
-        this._intensity = color;
-    }
-
-    /**
-     * Returns the intensity of the ambient light.
-     * @return the color intensity
-     */
-    public Color getIntensity() {
-        return _intensity;
+    public AmbientLight(Color iA) {
+        super(iA);
     }
 }
