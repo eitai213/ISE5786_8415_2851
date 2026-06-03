@@ -82,4 +82,10 @@ public class PointLight extends Light implements LightSource {
         double attenuation = _kC + _kL * d + _kQ * d2;
         return _intensity.scale(1d / attenuation);
     }
+
+    @Override
+    public double getDistance(Point point) {
+        // Return the exact distance from the light's position to the illuminated point
+        return _position.distance(point);
+    }
 }

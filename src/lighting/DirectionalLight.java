@@ -40,4 +40,11 @@ public class DirectionalLight extends Light implements LightSource {
         // No distance attenuation for a directional light.
         return _intensity;
     }
+
+    @Override
+    public double getDistance(Point point) {
+        // Directional light is infinitely far away
+        return Double.POSITIVE_INFINITY;
+    }
+
 }

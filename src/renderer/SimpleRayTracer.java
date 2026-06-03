@@ -4,15 +4,25 @@ import geometries.api.Intersectable.Intersection;
 import lighting.LightSource;
 import primitives.Color;
 import primitives.Double3;
+import primitives.Point;
 import primitives.Ray;
+import primitives.Vector;
 import scene.Scene;
+
+import static primitives.Util.alignZero;
 
 /**
  * Basic ray tracer that combines emission, ambient light and the local Phong
  * reflection model (diffuse + specular contributions of every external light
- * source).
+ * source). Includes support for hard shadows.
  */
 class SimpleRayTracer extends RayTracerBase {
+
+    /**
+     * Delta constant for shifting the shadow ray origin slightly
+     * to avoid self-shadowing (acne effect) caused by floating-point inaccuracies.
+     */
+    private static final double DELTA = 0.1;
 
     /**
      * Constructs a simple ray tracer for the given scene.
@@ -68,12 +78,55 @@ class SimpleRayTracer extends RayTracerBase {
             if (!preprocessLightSource(intersection, lightSource)) {
                 continue;
             }
-            Color    lightIntensity = lightSource.getIntensity(intersection.point);
-            Double3  diffuse        = calcDiffuse(intersection);
-            Double3  specular       = calcSpecular(intersection);
-            color = color.add(lightIntensity.scale(diffuse.add(specular)));
+
+            // --- Stage 8: Check for shadows before adding light contribution ---
+            if (unshaded(intersection)) {
+                Color    lightIntensity = lightSource.getIntensity(intersection.point);
+                Double3  diffuse        = calcDiffuse(intersection);
+                Double3  specular       = calcSpecular(intersection);
+                color = color.add(lightIntensity.scale(diffuse.add(specular)));
+            }
         }
         return color;
+    }
+
+    /**
+     * Checks whether the current intersection point is unshaded by other geometries
+     * from the current light source.
+     *
+     * @param intersection the intersection record (cache populated with light data)
+     * @return true if the point has a clear line of sight to the light, false if shaded
+     */
+    private boolean unshaded(Intersection intersection) {
+        // The direction from the point to the light source is opposite to 'l'
+        Vector lightDirection = intersection.l.scale(-1);
+
+        // We shift the point by a small DELTA along the normal to avoid self-intersection
+        double nDotL = intersection.normal.dotProduct(lightDirection);
+        Vector deltaVector = intersection.normal.scale(nDotL > 0 ? DELTA : -DELTA);
+        Point point = intersection.point.add(deltaVector);
+
+        // Create the secondary shadow ray
+        Ray lightRay = new Ray(point, lightDirection);
+
+        // Calculate intersections with the shadow ray
+        var intersections = _scene.geometries.calcIntersections(lightRay);
+        if (intersections == null || intersections.isEmpty()) {
+            return true;
+        }
+
+        // Get the actual distance from the point to the light source
+        double lightDistance = intersection.light.getDistance(intersection.point);
+
+        // Filter intersections: if an intersection is closer to the point than the light, it casts a shadow
+        for (Intersection geoIntersection : intersections) {
+            // Use alignZero to avoid floating-point inaccuracies
+            if (alignZero(geoIntersection.point.distance(intersection.point) - lightDistance) <= 0) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**

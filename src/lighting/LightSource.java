@@ -38,4 +38,17 @@ public interface LightSource {
      * @return   the color of the light reaching {@code p}
      */
     Color getIntensity(Point p);
+
+
+    /**
+     * Calculates the distance from the light source to a given point in the scene.
+     * This is used for shadow calculations to ensure objects behind the light source
+     * do not cast a shadow.
+     *
+     * @param point the illuminated point
+     * @return the distance from the light source to the point
+     */
+    double getDistance(Point point);
 }
+
+
