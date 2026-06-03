@@ -65,7 +65,72 @@ public class Tube extends RadialGeometry {
      */
     @Override
     protected List<Intersection> calcIntersectionsHelper(Ray ray) {
-        // According to the stage instructions, return null for now (unless doing the bonus)
-        return null;
+        Vector v = ray.direction();
+        Vector va = _axis.direction();
+
+        // Calculate v - va * (v.dot(va))
+        Vector vMinusVaDotVa = v;
+        double vDotVa = primitives.Util.alignZero(v.dotProduct(va));
+        if (!primitives.Util.isZero(vDotVa)) {
+            try {
+                vMinusVaDotVa = v.subtract(va.scale(vDotVa));
+            } catch (IllegalArgumentException e) {
+                // The ray is parallel to the tube axis -> no intersections
+                return null;
+            }
+        }
+
+        double A = vMinusVaDotVa.lengthSquared();
+
+        // Calculate deltaP - va * (deltaP.dot(va))
+        Vector deltaP = null;
+        try {
+            deltaP = ray.origin().subtract(_axis.origin());
+        } catch (IllegalArgumentException e) {
+            // The ray's origin is exactly at the tube's axis origin
+        }
+
+        Vector deltaPMinusVaDotVa = deltaP;
+        if (deltaP != null) {
+            double deltaPDotVa = primitives.Util.alignZero(deltaP.dotProduct(va));
+            if (!primitives.Util.isZero(deltaPDotVa)) {
+                try {
+                    deltaPMinusVaDotVa = deltaP.subtract(va.scale(deltaPDotVa));
+                } catch (IllegalArgumentException e) {
+                    deltaPMinusVaDotVa = null; // deltaP is parallel to va
+                }
+            }
+        }
+
+        double B = 0;
+        double C = -_radiusSquared;
+        if (deltaPMinusVaDotVa != null) {
+            B = 2 * primitives.Util.alignZero(vMinusVaDotVa.dotProduct(deltaPMinusVaDotVa));
+            C = primitives.Util.alignZero(deltaPMinusVaDotVa.lengthSquared() - _radiusSquared);
+        }
+
+        // Solve the quadratic equation: A*t^2 + B*t + C = 0
+        double discriminant = primitives.Util.alignZero(B * B - 4 * A * C);
+        if (discriminant <= 0) {
+            return null; // The ray misses the tube or is tangent to it
+        }
+
+        double sqrtDisc = Math.sqrt(discriminant);
+        double t1 = primitives.Util.alignZero((-B + sqrtDisc) / (2 * A));
+        double t2 = primitives.Util.alignZero((-B - sqrtDisc) / (2 * A));
+
+        List<Intersection> result = null;
+        if (t1 > 0) {
+            result = new java.util.LinkedList<>();
+            result.add(new Intersection(this, ray.getPoint(t1)));
+        }
+        if (t2 > 0) {
+            if (result == null) {
+                result = new java.util.LinkedList<>();
+            }
+            result.add(new Intersection(this, ray.getPoint(t2)));
+        }
+
+        return result;
     }
 }

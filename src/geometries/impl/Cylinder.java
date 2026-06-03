@@ -70,4 +70,74 @@ public final class Cylinder extends Tube {
         // We safely delegate the calculation to the Tube superclass.
         return super.getNormal(point);
     }
+
+    /**
+     * Calculates the intersections of a ray with the finite cylinder.
+     * Implements the protected helper method as part of the NVI pattern.
+     * Checks intersections with the tube's surface and the two flat bases.
+     *
+     * @param ray the ray intersecting the cylinder
+     * @return a list of intersections, or null if no intersections are found
+     */
+    @Override
+    protected java.util.List<Intersection> calcIntersectionsHelper(primitives.Ray ray) {
+        java.util.List<Intersection> result = new java.util.LinkedList<>();
+
+        // 1. Check intersections with the infinite tube (the side surface)
+        java.util.List<Intersection> tubeIntersections = super.calcIntersectionsHelper(ray);
+        if (tubeIntersections != null) {
+            for (Intersection inter : tubeIntersections) {
+                // Determine the projection (t) on the cylinder's axis
+                double t;
+                try {
+                    t = primitives.Util.alignZero(inter.point.subtract(_axis.origin()).dotProduct(_axis.direction()));
+                } catch (IllegalArgumentException e) {
+                    t = 0; // The point is exactly at the origin
+                }
+
+                // Only keep points strictly within the cylinder's height
+                if (t > 0 && t < _height) {
+                    // Make sure the geometry returned is 'this' Cylinder, not the base Tube
+                    result.add(new Intersection(this, inter.point));
+                }
+            }
+        }
+
+        // 2. Check intersections with the bases (caps)
+        primitives.Point p0 = _axis.origin();
+        primitives.Vector v = _axis.direction();
+        primitives.Point p1 = p0.add(v.scale(_height));
+
+        // Intersection with the bases is basically intersecting planes limited by the radius
+        double vDotRayDir = primitives.Util.alignZero(v.dotProduct(ray.direction()));
+        if (!primitives.Util.isZero(vDotRayDir)) { // Ray is not parallel to the bases
+
+            // Bottom base (at p0)
+            if (!ray.origin().equals(p0)) {
+                double t0 = primitives.Util.alignZero(v.dotProduct(p0.subtract(ray.origin())) / vDotRayDir);
+                if (t0 > 0) {
+                    primitives.Point bottomPoint = ray.getPoint(t0);
+                    // Check if the point falls within the circular bounds of the radius
+                    if (primitives.Util.alignZero(bottomPoint.distanceSquared(p0) - _radiusSquared) <= 0) {
+                        result.add(new Intersection(this, bottomPoint));
+                    }
+                }
+            }
+
+            // Top base (at p1)
+            if (!ray.origin().equals(p1)) {
+                double t1 = primitives.Util.alignZero(v.dotProduct(p1.subtract(ray.origin())) / vDotRayDir);
+                if (t1 > 0) {
+                    primitives.Point topPoint = ray.getPoint(t1);
+                    // Check if the point falls within the circular bounds of the radius
+                    if (primitives.Util.alignZero(topPoint.distanceSquared(p1) - _radiusSquared) <= 0) {
+                        result.add(new Intersection(this, topPoint));
+                    }
+                }
+            }
+        }
+
+        return result.isEmpty() ? null : result;
+    }
+
 }
