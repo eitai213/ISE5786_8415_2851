@@ -12,17 +12,20 @@ import scene.Scene;
 import static primitives.Util.alignZero;
 
 /**
- * Basic ray tracer that combines emission, ambient light and the local Phong
- * reflection model (diffuse + specular contributions of every external light
- * source). Includes support for hard shadows.
+ * Basic ray tracer that combines emission, ambient light, local Phong
+ * reflection model, and global effects (reflection and refraction).
+ * Supports partial shadows through transparency mapping.
  */
 class SimpleRayTracer extends RayTracerBase {
 
-    /**
-     * Delta constant for shifting the shadow ray origin slightly
-     * to avoid self-shadowing (acne effect) caused by floating-point inaccuracies.
-     */
-    private static final double DELTA = 0.1;
+    /** Maximum recursion level for color calculation */
+    private static final int MAX_CALC_COLOR_LEVEL = 10;
+
+    /** Minimum attenuation coefficient threshold to stop recursion */
+    private static final double MIN_CALC_COLOR_K = 0.001;
+
+    /** Initial attenuation coefficient for the primary ray */
+    private static final Double3 INITIAL_K = Double3.ONE;
 
     /**
      * Constructs a simple ray tracer for the given scene.
@@ -34,43 +37,115 @@ class SimpleRayTracer extends RayTracerBase {
 
     @Override
     public Color traceRay(Ray ray) {
-        var intersections = _scene.geometries.calcIntersections(ray);
-        if (intersections == null || intersections.isEmpty()) {
+        Intersection closest = findClosestIntersection(ray);
+        if (closest == null) {
             return _scene.background;
         }
 
-        Intersection closest = ray.findClosestIntersection(intersections);
-
-        // Fill the view-independent part of the intersection cache; if the
-        // ray is grazing the surface there is no meaningful shading to do.
+        // Fill the view-independent part of the intersection cache
         if (!preprocessIntersection(closest, ray.direction())) {
             return _scene.background;
         }
+
         return calcColor(closest);
     }
 
     /**
-     * Computes the color visible at the given (already preprocessed)
-     * intersection: emission + ambient + the sum of local effects produced
-     * by every external light source.
-     * @param  intersection the intersection record (with the view-independent
-     *                      cache already populated)
-     * @return              the calculated color
+     * Helper method to find the closest intersection of a ray with the scene.
+     * @param ray the intersecting ray
+     * @return the closest intersection, or null if no intersections are found
      */
-    private Color calcColor(Intersection intersection) {
-        Color ambient   = _scene.ambientLight.getIntensity().scale(intersection.material.kA);
-        Color emission  = intersection.geometry.getEmission();
-        Color local     = calcColorLocalEffects(intersection);
-        return ambient.add(emission, local);
+    private Intersection findClosestIntersection(Ray ray) {
+        var intersections = _scene.geometries.calcIntersections(ray);
+        return ray.findClosestIntersection(intersections);
     }
 
     /**
-     * Sums the diffuse and specular contributions of every external light
-     * source for the given intersection.
-     * @param  intersection the intersection record (with the view-independent
-     *                      cache already populated)
-     * @return              the combined local-effects color (black if no
-     *                      light contributes)
+     * Initiates the color calculation for a given intersection.
+     * Adds the ambient light base color to the recursive color calculation.
+     * @param intersection the intersection point and geometry
+     * @return the fully calculated color
+     */
+    private Color calcColor(Intersection intersection) {
+        Color color = calcColor(intersection, MAX_CALC_COLOR_LEVEL, INITIAL_K);
+        color = color.add(_scene.ambientLight.getIntensity().scale(intersection.material.kA));
+        return color;
+    }
+
+    /**
+     * Recursive method to calculate the color including local and global effects.
+     * @param intersection the intersection point and geometry
+     * @param level        the current recursion level
+     * @param k            the cumulative attenuation factor
+     * @return the calculated color
+     */
+    private Color calcColor(Intersection intersection, int level, Double3 k) {
+        Color color = intersection.geometry.getEmission();
+        color = color.add(calcColorLocalEffects(intersection));
+
+        return 1 == level ? color : color.add(calcGlobalEffects(intersection, level, k));
+    }
+
+    /**
+     * Calculates the global effects (reflection and refraction/transparency)
+     * for a given intersection by casting secondary rays.
+     * @param intersection the intersection record
+     * @param level        the current recursion level
+     * @param k            the cumulative attenuation factor
+     * @return the combined color of reflection and refraction
+     */
+    private Color calcGlobalEffects(Intersection intersection, int level, Double3 k) {
+        Color color = Color.BLACK;
+
+        // Calculate reflection
+        Double3 kR = intersection.material.kR;
+        if (kR.product(k).isGreaterThan(MIN_CALC_COLOR_K)) {
+            Vector r = intersection.v.subtract(intersection.normal.scale(2 * intersection.vNormal));
+            Ray reflectedRay = new Ray(intersection.point, r, intersection.normal);
+            color = color.add(calcGlobalEffect(reflectedRay, level, kR, k));
+        }
+
+        // Calculate refraction (transparency)
+        Double3 kT = intersection.material.kT;
+        if (kT.product(k).isGreaterThan(MIN_CALC_COLOR_K)) {
+            Vector t = intersection.v;
+            Ray refractedRay = new Ray(intersection.point, t, intersection.normal);
+            color = color.add(calcGlobalEffect(refractedRay, level, kT, k));
+        }
+
+        return color;
+    }
+
+    /**
+     * Helper method to process a single global effect (reflection or refraction ray).
+     * @param ray   the secondary ray to trace
+     * @param level the current recursion level
+     * @param kx    the material attenuation factor (kR or kT)
+     * @param k     the cumulative attenuation factor
+     * @return the color contribution of the ray
+     */
+    private Color calcGlobalEffect(Ray ray, int level, Double3 kx, Double3 k) {
+        Double3 kkx = kx.product(k);
+        if (kkx.isLowerThan(MIN_CALC_COLOR_K)) {
+            return Color.BLACK;
+        }
+
+        Intersection closest = findClosestIntersection(ray);
+        if (closest == null) {
+            return _scene.background.scale(kx);
+        }
+        if (!preprocessIntersection(closest, ray.direction())) {
+            return _scene.background.scale(kx);
+        }
+
+        return calcColor(closest, level - 1, kkx).scale(kx);
+    }
+
+    /**
+     * Sums the diffuse and specular contributions of every external light source.
+     * Multiplies the light intensity by the calculated transparency/shadow factor.
+     * @param intersection the intersection record
+     * @return the combined local-effects color
      */
     private Color calcColorLocalEffects(Intersection intersection) {
         Color color = Color.BLACK;
@@ -79,11 +154,12 @@ class SimpleRayTracer extends RayTracerBase {
                 continue;
             }
 
-            // --- Stage 8: Check for shadows before adding light contribution ---
-            if (unshaded(intersection)) {
-                Color    lightIntensity = lightSource.getIntensity(intersection.point);
-                Double3  diffuse        = calcDiffuse(intersection);
-                Double3  specular       = calcSpecular(intersection);
+            // Calculate the accumulated transparency factor from the light source to the point
+            Double3 ktr = transparency(intersection);
+            if (ktr.isGreaterThan(MIN_CALC_COLOR_K)) {
+                Color lightIntensity = lightSource.getIntensity(intersection.point).scale(ktr);
+                Double3 diffuse = calcDiffuse(intersection);
+                Double3 specular = calcSpecular(intersection);
                 color = color.add(lightIntensity.scale(diffuse.add(specular)));
             }
         }
@@ -91,52 +167,39 @@ class SimpleRayTracer extends RayTracerBase {
     }
 
     /**
-     * Checks whether the current intersection point is unshaded by other geometries
-     * from the current light source.
-     *
-     * @param intersection the intersection record (cache populated with light data)
-     * @return true if the point has a clear line of sight to the light, false if shaded
+     * Calculates the cumulative light attenuation (transparency factor)
+     * between the intersection point and the light source.
+     * @param intersection the intersection record
+     * @return the cumulative transparency multiplier triad (Double3)
      */
-    private boolean unshaded(Intersection intersection) {
-        // The direction from the point to the light source is opposite to 'l'
+    private Double3 transparency(Intersection intersection) {
         Vector lightDirection = intersection.l.scale(-1);
+        Ray lightRay = new Ray(intersection.point, lightDirection, intersection.normal);
 
-        // We shift the point by a small DELTA along the normal to avoid self-intersection
-        double nDotL = intersection.normal.dotProduct(lightDirection);
-        Vector deltaVector = intersection.normal.scale(nDotL > 0 ? DELTA : -DELTA);
-        Point point = intersection.point.add(deltaVector);
-
-        // Create the secondary shadow ray
-        Ray lightRay = new Ray(point, lightDirection);
-
-        // Calculate intersections with the shadow ray
         var intersections = _scene.geometries.calcIntersections(lightRay);
         if (intersections == null || intersections.isEmpty()) {
-            return true;
+            return Double3.ONE; // Fully unshaded
         }
 
-        // Get the actual distance from the point to the light source
         double lightDistance = intersection.light.getDistance(intersection.point);
+        Double3 ktr = Double3.ONE;
 
-        // Filter intersections: if an intersection is closer to the point than the light, it casts a shadow
         for (Intersection geoIntersection : intersections) {
-            // Use alignZero to avoid floating-point inaccuracies
             if (alignZero(geoIntersection.point.distance(intersection.point) - lightDistance) <= 0) {
-                return false;
+                ktr = ktr.product(geoIntersection.material.kT);
+                // Early stop if light is completely absorbed/attenuated
+                if (ktr.isLowerThan(MIN_CALC_COLOR_K)) {
+                    return Double3.ZERO;
+                }
             }
         }
-
-        return true;
+        return ktr;
     }
 
     /**
      * Computes the diffuse coefficient for the current light source.
-     * <p>
-     * Implements the Lambertian term {@code k_D * |l . n|} of the Phong
-     * reflection model. The intersection cache is assumed to be already
-     * populated by {@link #preprocessLightSource}.
-     * @param  intersection the intersection record
-     * @return              the diffuse coefficient triad
+     * @param intersection the intersection record
+     * @return the diffuse coefficient triad
      */
     private Double3 calcDiffuse(Intersection intersection) {
         return intersection.material.kD.scale(Math.abs(intersection.lNormal));
@@ -144,18 +207,11 @@ class SimpleRayTracer extends RayTracerBase {
 
     /**
      * Computes the specular coefficient for the current light source.
-     * <p>
-     * Implements the term {@code k_S * max(0, -v . r) ^ n_sh} of the Phong
-     * model, where {@code r = l - 2 * (l . n) * n} is the reflection of the
-     * light direction about the surface normal. The intersection cache is
-     * assumed to be already populated by {@link #preprocessLightSource}.
-     * @param  intersection the intersection record
-     * @return              the specular coefficient triad (zero if the
-     *                      reflection points away from the viewer)
+     * @param intersection the intersection record
+     * @return the specular coefficient triad
      */
     private Double3 calcSpecular(Intersection intersection) {
-        // r = l - 2 * (l . n) * n
-        var r          = intersection.l.subtract(intersection.normal.scale(2d * intersection.lNormal));
+        var r = intersection.l.subtract(intersection.normal.scale(2d * intersection.lNormal));
         double minusVR = -intersection.v.dotProduct(r);
         if (minusVR <= 0d) {
             return Double3.ZERO;

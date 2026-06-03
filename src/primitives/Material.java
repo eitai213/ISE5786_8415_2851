@@ -21,11 +21,59 @@ public class Material {
 
     /** Shininess exponent {@code n_sh} for the specular term (default 0). */
     public int nShininess = 0;
+    /** Transmission/Transparency coefficient (default {@link Double3#ZERO}). */
+    public Double3 kT = Double3.ZERO;
+
+    /** Reflection coefficient (default {@link Double3#ZERO}). */
+    public Double3 kR = Double3.ZERO;
 
     // ------------------------------------------------------------------
-    // Chained setters for kA
+    // Chained setters for kT
     // ------------------------------------------------------------------
 
+    /**
+     * Sets the transmission/transparency coefficient using a {@link Double3}.
+     * @param kT the new transparency coefficient
+     * @return this material (builder pattern)
+     */
+    public Material setKT(Double3 kT) {
+        this.kT = kT;
+        return this;
+    }
+
+    /**
+     * Sets the transmission/transparency coefficient using a single scalar.
+     * @param kT the new transparency coefficient
+     * @return this material (builder pattern)
+     */
+    public Material setKT(double kT) {
+        this.kT = new Double3(kT);
+        return this;
+    }
+
+    // ------------------------------------------------------------------
+    // Chained setters for kR
+    // ------------------------------------------------------------------
+
+    /**
+     * Sets the reflection coefficient using a {@link Double3}.
+     * @param kR the new reflection coefficient
+     * @return this material (builder pattern)
+     */
+    public Material setKR(Double3 kR) {
+        this.kR = kR;
+        return this;
+    }
+
+    /**
+     * Sets the reflection coefficient using a single scalar.
+     * @param kR the new reflection coefficient
+     * @return this material (builder pattern)
+     */
+    public Material setKR(double kR) {
+        this.kR = new Double3(kR);
+        return this;
+    }
     /**
      * Sets the ambient attenuation coefficient using a {@link Double3}.
      * @param  kA the new ambient attenuation coefficient

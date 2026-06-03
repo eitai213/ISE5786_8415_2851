@@ -104,4 +104,28 @@ public record Double3(double _d1, double _d2, double _d3) {
      *               the corresponding component in {@code other}
      */
     public boolean isLowerThan(Double3 other) { return _d1 < other._d1 && _d2 < other._d2 && _d3 < other._d3; }
+
+    /**
+     * Checks whether this triad is greater than a given scalar threshold.
+     * This is the logical opposite of isLowerThan(double), applying De Morgan's laws.
+     *
+     * @param k the threshold value
+     * @return true if at least one component is greater than or equal to k
+     */
+    public boolean isGreaterThan(double k) {
+        return _d1 >= k || _d2 >= k || _d3 >= k;
+    }
+
+    /**
+     * Checks whether this triad is greater than another triad component-wise.
+     * This is the logical opposite of isLowerThan(Double3), applying De Morgan's laws.
+     *
+     * @param other the other triad
+     * @return true if at least one component is greater than or equal to the corresponding component of other
+     */
+    public boolean isGreaterThan(Double3 other) {
+        return _d1 >= other._d1 || _d2 >= other._d2 || _d3 >= other._d3;
+    }
+
+
 }

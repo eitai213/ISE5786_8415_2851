@@ -15,6 +15,13 @@ public final class Ray {
     private final Vector _direction;
 
     /**
+     * Delta constant for shifting the ray origin slightly along the normal
+     * to avoid self-intersection (acne effect) caused by floating-point inaccuracies.
+     */
+    private static final double DELTA = 0.1;
+
+
+    /**
      * Constructor to initialize Ray with a given origin point and direction vector.
      * The direction vector is normalized before being saved.
      *
@@ -26,6 +33,26 @@ public final class Ray {
         this._direction = direction.normalize();
     }
 
+
+
+    /**
+     * Constructor to initialize Ray with a given origin point, direction vector, and a normal vector.
+     * The origin is shifted by a small DELTA along the normal to avoid self-intersection.
+     *
+     * @param origin    the original starting point of the ray
+     * @param direction the direction vector of the ray (will be normalized)
+     * @param normal    the normal vector at the point
+     */
+    public Ray(Point origin, Vector direction, Vector normal) {
+        this._direction = direction.normalize();
+
+        // Check if the direction and normal are on the same side
+        double nDotDir = normal.dotProduct(this._direction);
+
+        // Shift the origin slightly in the direction of the normal
+        Vector deltaVector = normal.scale(nDotDir > 0 ? DELTA : -DELTA);
+        this._origin = origin.add(deltaVector);
+    }
     /**
      * Getter for the origin point.
      *
