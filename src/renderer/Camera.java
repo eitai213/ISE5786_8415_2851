@@ -13,7 +13,7 @@ import static primitives.Util.isZero;
 /**
  * Camera class represents a camera in 3D space that views a scene through a view plane.
  * Uses the Builder design pattern for construction.
- * Supports Anti-Aliasing using Jittered Super-Sampling.
+ * Supports Anti-Aliasing (Jittered Super-Sampling) and Multithreading.
  */
 public class Camera implements Cloneable {
 
@@ -36,10 +36,14 @@ public class Camera implements Cloneable {
     private ImageWriter imageWriter;
     private RayTracerBase rayTracer;
 
-    /** * Anti-aliasing factor (default 1 means no anti-aliasing).
-     * Represents the square root of the number of rays per pixel (e.g., 3 means 3x3 = 9 rays).
-     */
-    private int antiAliasingFactor = 100;
+    /** Anti-aliasing factor (default 1 means no anti-aliasing). */
+    private int antiAliasingFactor = 1;
+
+    /** Number of threads for multithreading (default 1 means no multithreading). */
+    private int threadsCount = 1;
+
+    /** Interval for printing progress using PixelManager (default 0 means no printing). */
+    private double printInterval = 0;
 
     private Camera() {}
 
@@ -60,21 +64,52 @@ public class Camera implements Cloneable {
         double yI = -1 * ((i - (nY - 1) / 2.0) * pixelHeight);
         double xJ = (j - (nX - 1) / 2.0) * pixelWidth;
 
-        if (!isZero(yI)) {
-            pIJ = pIJ.add(vUp.scale(yI));
-        }
-        if (!isZero(xJ)) {
-            pIJ = pIJ.add(vRight.scale(xJ));
-        }
+        if (!isZero(yI)) pIJ = pIJ.add(vUp.scale(yI));
+        if (!isZero(xJ)) pIJ = pIJ.add(vRight.scale(xJ));
 
         Vector direction = pIJ.subtract(location);
         return new Ray(location, direction);
     }
-
+    /**
+     * Renders the image by casting rays for every pixel.
+     * Supports multi-threading using PixelManager for improved performance.
+     * @return the camera instance
+     */
     public Camera renderImage() {
-        for (int i = 0; i < nY; i++) {
-            for (int j = 0; j < nX; j++) {
-                castRay(j, i);
+        // If multithreading is disabled (threadsCount == 1), run sequentially
+        if (threadsCount == 1) {
+            for (int i = 0; i < nY; i++) {
+                for (int j = 0; j < nX; j++) {
+                    castRay(j, i);
+                }
+            }
+        } else {
+            // Stage 9: Multithreading Implementation using PixelManager
+            PixelManager pixelManager = new PixelManager(nY, nX, printInterval);
+            Thread[] threads = new Thread[threadsCount];
+
+            for (int i = 0; i < threadsCount; i++) {
+                threads[i] = new Thread(() -> {
+                    // Each thread asks the manager for the next available pixel
+                    for (PixelManager.Pixel pixel = pixelManager.nextPixel(); pixel != null; pixel = pixelManager.nextPixel()) {
+                        castRay(pixel.col(), pixel.row());
+                        pixelManager.pixelDone(); // Fix: Notify manager that the pixel processing is completed
+                    }
+                });
+            }
+
+            // Start all threads
+            for (Thread thread : threads) {
+                thread.start();
+            }
+
+            // Wait for all threads to finish
+            for (Thread thread : threads) {
+                try {
+                    thread.join();
+                } catch (InterruptedException ignore) {
+                    // Ignore interruption
+                }
             }
         }
         return this;
@@ -83,7 +118,7 @@ public class Camera implements Cloneable {
     /**
      * Casts a beam of rays (or a single ray) for a specific pixel and writes the color.
      * Incorporates Jittered Super-Sampling for anti-aliasing.
-     * * @param j pixel X coordinate
+     * @param j pixel X coordinate
      * @param i pixel Y coordinate
      */
     private void castRay(int j, int i) {
@@ -153,8 +188,6 @@ public class Camera implements Cloneable {
     public static class Builder {
 
         private final Camera camera;
-
-        // Auxiliary field to store the target point if provided instead of vTo
         private Point targetPoint = null;
 
         public Builder() {
@@ -201,12 +234,29 @@ public class Camera implements Cloneable {
 
         /**
          * Sets the anti-aliasing factor (grid size for super-sampling).
-         * @param factor the square root of the number of rays per pixel.
-         * @return the builder instance
          */
         public Builder setAntiAliasing(int factor) {
             if (factor < 1) throw new IllegalArgumentException("Anti-aliasing factor must be at least 1");
             camera.antiAliasingFactor = factor;
+            return this;
+        }
+
+        /**
+         * Sets the number of threads to be used for rendering.
+         * @param threads number of threads (1 means no multithreading)
+         */
+        public Builder setMultithreading(int threads) {
+            if (threads < 1) throw new IllegalArgumentException("Number of threads must be at least 1");
+            camera.threadsCount = threads;
+            return this;
+        }
+
+        /**
+         * Sets the interval for printing the progress percentage (for debug and tracking).
+         * @param interval the print interval in seconds/percentage
+         */
+        public Builder setDebugPrint(double interval) {
+            camera.printInterval = interval;
             return this;
         }
 

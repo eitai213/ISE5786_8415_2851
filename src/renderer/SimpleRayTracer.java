@@ -14,7 +14,7 @@ import static primitives.Util.alignZero;
 /**
  * Basic ray tracer that combines emission, ambient light, local Phong
  * reflection model, and global effects (reflection and refraction).
- * Supports partial shadows through transparency mapping and Glossy surfaces.
+ * Optimized with Distributed Ray Tracing to avoid ray tree explosion.
  */
 class SimpleRayTracer extends RayTracerBase {
 
@@ -27,7 +27,7 @@ class SimpleRayTracer extends RayTracerBase {
     /** Initial attenuation coefficient for the primary ray */
     private static final Double3 INITIAL_K = Double3.ONE;
 
-    /** Number of rays for glossy reflection/refraction (e.g. 9 means 3x3 grid) */
+    /** Number of rays for glossy reflection/refraction on primary bounce */
     private static final int GLOSSY_BEAM_SIZE = 9;
 
     /**
@@ -92,20 +92,17 @@ class SimpleRayTracer extends RayTracerBase {
     /**
      * Calculates the global effects (reflection and refraction/transparency)
      * for a given intersection by casting secondary rays.
-     * Supports Glossy Surfaces (Blur) by casting a beam of rays.
-     * * @param intersection the intersection record
-     * @param level        the current recursion level
-     * @param k            the cumulative attenuation factor
-     * @return the combined color of reflection and refraction
+     * Optimizes ray-splitting based on recursion depth to prevent performance degradation.
      */
     private Color calcGlobalEffects(Intersection intersection, int level, Double3 k) {
         Color color = Color.BLACK;
+        boolean isPrimaryBounce = (level == MAX_CALC_COLOR_LEVEL);
 
         // Calculate reflection
         Double3 kR = intersection.material.kR;
         if (kR.product(k).isGreaterThan(MIN_CALC_COLOR_K)) {
             Vector r = intersection.v.subtract(intersection.normal.scale(2 * intersection.vNormal));
-            java.util.List<Ray> reflectedBeam = constructBeam(intersection.point, r, intersection.normal, intersection.material.blurRadius);
+            java.util.List<Ray> reflectedBeam = constructBeam(intersection.point, r, intersection.normal, intersection.material.blurRadius, isPrimaryBounce);
             Color avgColor = Color.BLACK;
             for (Ray ray : reflectedBeam) {
                 avgColor = avgColor.add(calcGlobalEffect(ray, level, kR, k));
@@ -117,7 +114,7 @@ class SimpleRayTracer extends RayTracerBase {
         Double3 kT = intersection.material.kT;
         if (kT.product(k).isGreaterThan(MIN_CALC_COLOR_K)) {
             Vector t = intersection.v;
-            java.util.List<Ray> refractedBeam = constructBeam(intersection.point, t, intersection.normal, intersection.material.blurRadius);
+            java.util.List<Ray> refractedBeam = constructBeam(intersection.point, t, intersection.normal, intersection.material.blurRadius, isPrimaryBounce);
             Color avgColor = Color.BLACK;
             for (Ray ray : refractedBeam) {
                 avgColor = avgColor.add(calcGlobalEffect(ray, level, kT, k));
@@ -130,11 +127,6 @@ class SimpleRayTracer extends RayTracerBase {
 
     /**
      * Helper method to process a single global effect (reflection or refraction ray).
-     * @param ray   the secondary ray to trace
-     * @param level the current recursion level
-     * @param kx    the material attenuation factor (kR or kT)
-     * @param k     the cumulative attenuation factor
-     * @return the color contribution of the ray
      */
     private Color calcGlobalEffect(Ray ray, int level, Double3 kx, Double3 k) {
         Double3 kkx = kx.product(k);
@@ -155,33 +147,39 @@ class SimpleRayTracer extends RayTracerBase {
 
     /**
      * Constructs a scattered beam of rays around a central direction vector for glossy surfaces.
-     * Uses Jittered Super-Sampling on a virtual target plane.
-     * * @param p          the origin point
-     * @param dir        the central ideal direction vector
-     * @param normal     the normal vector at the origin point
-     * @param blurRadius the radius of the blur target area (0 means perfect reflection)
-     * @return a list of rays representing the beam
+     * Optimized: Generates a full beam only on the primary bounce. For deeper recursive levels,
+     * it fires a single randomized ray, avoiding exponential tree explosion while maintaining high quality.
      */
-    private java.util.List<Ray> constructBeam(Point p, Vector dir, Vector normal, double blurRadius) {
+    private java.util.List<Ray> constructBeam(Point p, Vector dir, Vector normal, double blurRadius, boolean isPrimaryBounce) {
         // Perfect mirror/glass, no scatter needed (saves performance)
         if (primitives.Util.isZero(blurRadius)) {
             return java.util.List.of(new Ray(p, dir, normal));
         }
 
-        java.util.List<Ray> beam = new java.util.LinkedList<>();
         Point pc = p.add(dir); // Virtual target plane at distance 1.0
 
         // Find two orthogonal vectors to the direction to build the grid
         Vector vUp;
         try {
-            // Attempt cross product with X-Axis. Throws exception if parallel.
             vUp = dir.crossProduct(Vector.AXIS_X).normalize();
         } catch (IllegalArgumentException e) {
-            // If dir is parallel to X-Axis, safely use Y-Axis.
             vUp = dir.crossProduct(Vector.AXIS_Y).normalize();
         }
         Vector vRight = dir.crossProduct(vUp).normalize();
 
+        // Performance Optimization: If it's a deep secondary bounce, don't split.
+        // Shoot exactly 1 single jittered ray to keep execution linear.
+        if (!isPrimaryBounce) {
+            double jitterX = (Math.random() - 0.5) * blurRadius;
+            double jitterY = (Math.random() - 0.5) * blurRadius;
+            Point target = pc;
+            if (!primitives.Util.isZero(jitterX)) target = target.add(vRight.scale(jitterX));
+            if (!primitives.Util.isZero(jitterY)) target = target.add(vUp.scale(jitterY));
+            return java.util.List.of(new Ray(p, target.subtract(p), normal));
+        }
+
+        // Full beam generation for the primary bounce
+        java.util.List<Ray> beam = new java.util.LinkedList<>();
         int gridSize = (int) Math.sqrt(GLOSSY_BEAM_SIZE);
         double subGridSize = (blurRadius * 2) / gridSize;
 
@@ -206,9 +204,6 @@ class SimpleRayTracer extends RayTracerBase {
 
     /**
      * Sums the diffuse and specular contributions of every external light source.
-     * Multiplies the light intensity by the calculated transparency/shadow factor.
-     * @param intersection the intersection record
-     * @return the combined local-effects color
      */
     private Color calcColorLocalEffects(Intersection intersection) {
         Color color = Color.BLACK;
@@ -217,7 +212,6 @@ class SimpleRayTracer extends RayTracerBase {
                 continue;
             }
 
-            // Calculate the accumulated transparency factor from the light source to the point
             Double3 ktr = transparency(intersection);
             if (ktr.isGreaterThan(MIN_CALC_COLOR_K)) {
                 Color lightIntensity = lightSource.getIntensity(intersection.point).scale(ktr);
@@ -230,10 +224,7 @@ class SimpleRayTracer extends RayTracerBase {
     }
 
     /**
-     * Calculates the cumulative light attenuation (transparency factor)
-     * between the intersection point and the light source.
-     * @param intersection the intersection record
-     * @return the cumulative transparency multiplier triad (Double3)
+     * Calculates the cumulative light attenuation (transparency factor).
      */
     private Double3 transparency(Intersection intersection) {
         Vector lightDirection = intersection.l.scale(-1);
@@ -241,7 +232,7 @@ class SimpleRayTracer extends RayTracerBase {
 
         var intersections = _scene.geometries.calcIntersections(lightRay);
         if (intersections == null || intersections.isEmpty()) {
-            return Double3.ONE; // Fully unshaded
+            return Double3.ONE;
         }
 
         double lightDistance = intersection.light.getDistance(intersection.point);
@@ -250,7 +241,6 @@ class SimpleRayTracer extends RayTracerBase {
         for (Intersection geoIntersection : intersections) {
             if (alignZero(geoIntersection.point.distance(intersection.point) - lightDistance) <= 0) {
                 ktr = ktr.product(geoIntersection.material.kT);
-                // Early stop if light is completely absorbed/attenuated
                 if (ktr.isLowerThan(MIN_CALC_COLOR_K)) {
                     return Double3.ZERO;
                 }
@@ -259,20 +249,10 @@ class SimpleRayTracer extends RayTracerBase {
         return ktr;
     }
 
-    /**
-     * Computes the diffuse coefficient for the current light source.
-     * @param intersection the intersection record
-     * @return the diffuse coefficient triad
-     */
     private Double3 calcDiffuse(Intersection intersection) {
         return intersection.material.kD.scale(Math.abs(intersection.lNormal));
     }
 
-    /**
-     * Computes the specular coefficient for the current light source.
-     * @param intersection the intersection record
-     * @return the specular coefficient triad
-     */
     private Double3 calcSpecular(Intersection intersection) {
         var r = intersection.l.subtract(intersection.normal.scale(2d * intersection.lNormal));
         double minusVR = -intersection.v.dotProduct(r);
