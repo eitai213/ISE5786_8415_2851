@@ -13,6 +13,7 @@ import static primitives.Util.isZero;
 /**
  * Camera class represents a camera in 3D space that views a scene through a view plane.
  * Uses the Builder design pattern for construction.
+ * Supports Anti-Aliasing using Jittered Super-Sampling.
  */
 public class Camera implements Cloneable {
 
@@ -34,6 +35,11 @@ public class Camera implements Cloneable {
 
     private ImageWriter imageWriter;
     private RayTracerBase rayTracer;
+
+    /** * Anti-aliasing factor (default 1 means no anti-aliasing).
+     * Represents the square root of the number of rays per pixel (e.g., 3 means 3x3 = 9 rays).
+     */
+    private int antiAliasingFactor = 100;
 
     private Camera() {}
 
@@ -65,7 +71,6 @@ public class Camera implements Cloneable {
         return new Ray(location, direction);
     }
 
-
     public Camera renderImage() {
         for (int i = 0; i < nY; i++) {
             for (int j = 0; j < nX; j++) {
@@ -75,9 +80,53 @@ public class Camera implements Cloneable {
         return this;
     }
 
+    /**
+     * Casts a beam of rays (or a single ray) for a specific pixel and writes the color.
+     * Incorporates Jittered Super-Sampling for anti-aliasing.
+     * * @param j pixel X coordinate
+     * @param i pixel Y coordinate
+     */
     private void castRay(int j, int i) {
-        Ray ray = constructRay(j, i);
-        Color color = rayTracer.traceRay(ray);
+        // If anti-aliasing is disabled, use the standard single ray for performance
+        if (antiAliasingFactor == 1) {
+            Ray ray = constructRay(j, i);
+            Color color = rayTracer.traceRay(ray);
+            imageWriter.writePixel(j, i, color);
+            return;
+        }
+
+        Point pIJ = viewPlaneCenter;
+        double yI = -1 * ((i - (nY - 1) / 2.0) * pixelHeight);
+        double xJ = (j - (nX - 1) / 2.0) * pixelWidth;
+
+        if (!isZero(yI)) pIJ = pIJ.add(vUp.scale(yI));
+        if (!isZero(xJ)) pIJ = pIJ.add(vRight.scale(xJ));
+
+        Color color = Color.BLACK;
+        double subPixelWidth = pixelWidth / antiAliasingFactor;
+        double subPixelHeight = pixelHeight / antiAliasingFactor;
+
+        // Generate a jittered grid of rays
+        for (int row = 0; row < antiAliasingFactor; row++) {
+            for (int col = 0; col < antiAliasingFactor; col++) {
+                double dy = -(row - (antiAliasingFactor - 1) / 2d) * subPixelHeight;
+                double dx = (col - (antiAliasingFactor - 1) / 2d) * subPixelWidth;
+
+                // Jittering: random shift within the sub-pixel bounds
+                double jitterX = (Math.random() - 0.5) * subPixelWidth;
+                double jitterY = (Math.random() - 0.5) * subPixelHeight;
+
+                Point target = pIJ;
+                if (!isZero(dx + jitterX)) target = target.add(vRight.scale(dx + jitterX));
+                if (!isZero(dy + jitterY)) target = target.add(vUp.scale(dy + jitterY));
+
+                Ray ray = new Ray(location, target.subtract(location));
+                color = color.add(rayTracer.traceRay(ray));
+            }
+        }
+
+        // Calculate the average color of the beam
+        color = color.reduce(antiAliasingFactor * antiAliasingFactor);
         imageWriter.writePixel(j, i, color);
     }
 
@@ -124,7 +173,7 @@ public class Camera implements Cloneable {
         }
 
         public Builder setDirection(Point target, Vector up) {
-            this.targetPoint = target; // Store in auxiliary field
+            this.targetPoint = target;
             camera.vUp = up;
             return this;
         }
@@ -150,11 +199,22 @@ public class Camera implements Cloneable {
             return this;
         }
 
+        /**
+         * Sets the anti-aliasing factor (grid size for super-sampling).
+         * @param factor the square root of the number of rays per pixel.
+         * @return the builder instance
+         */
+        public Builder setAntiAliasing(int factor) {
+            if (factor < 1) throw new IllegalArgumentException("Anti-aliasing factor must be at least 1");
+            camera.antiAliasingFactor = factor;
+            return this;
+        }
+
         private void checkResolution() {
             if (camera.nX <= 0 || camera.nY <= 0) {
                 throw new IllegalArgumentException("Resolution dimensions must be strictly positive");
             }
-            camera.imageWriter = new ImageWriter(camera.nX, camera.nY); // <--- הוסף שורה זו
+            camera.imageWriter = new ImageWriter(camera.nX, camera.nY);
         }
 
         private void checkLocationAndDirection() {
@@ -162,7 +222,6 @@ public class Camera implements Cloneable {
                 throw new MissingResourceException("Camera location is missing", "Camera", "location");
             }
 
-            // Calculate vTo from targetPoint if vTo is missing[cite: 12]
             if (camera.vTo == null) {
                 if (targetPoint == null) {
                     throw new MissingResourceException("Camera direction vectors are missing", "Camera", "direction");
@@ -206,7 +265,6 @@ public class Camera implements Cloneable {
             if (camera.rayTracer == null) {
                 this.setRayTracer(new Scene("test"), RayTracerType.SIMPLE);
             }
-            // -----------------------------
 
             try {
                 return (Camera) camera.clone();

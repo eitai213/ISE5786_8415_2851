@@ -14,7 +14,7 @@ import static primitives.Util.alignZero;
 /**
  * Basic ray tracer that combines emission, ambient light, local Phong
  * reflection model, and global effects (reflection and refraction).
- * Supports partial shadows through transparency mapping.
+ * Supports partial shadows through transparency mapping and Glossy surfaces.
  */
 class SimpleRayTracer extends RayTracerBase {
 
@@ -26,6 +26,9 @@ class SimpleRayTracer extends RayTracerBase {
 
     /** Initial attenuation coefficient for the primary ray */
     private static final Double3 INITIAL_K = Double3.ONE;
+
+    /** Number of rays for glossy reflection/refraction (e.g. 9 means 3x3 grid) */
+    private static final int GLOSSY_BEAM_SIZE = 9;
 
     /**
      * Constructs a simple ray tracer for the given scene.
@@ -89,7 +92,8 @@ class SimpleRayTracer extends RayTracerBase {
     /**
      * Calculates the global effects (reflection and refraction/transparency)
      * for a given intersection by casting secondary rays.
-     * @param intersection the intersection record
+     * Supports Glossy Surfaces (Blur) by casting a beam of rays.
+     * * @param intersection the intersection record
      * @param level        the current recursion level
      * @param k            the cumulative attenuation factor
      * @return the combined color of reflection and refraction
@@ -101,16 +105,24 @@ class SimpleRayTracer extends RayTracerBase {
         Double3 kR = intersection.material.kR;
         if (kR.product(k).isGreaterThan(MIN_CALC_COLOR_K)) {
             Vector r = intersection.v.subtract(intersection.normal.scale(2 * intersection.vNormal));
-            Ray reflectedRay = new Ray(intersection.point, r, intersection.normal);
-            color = color.add(calcGlobalEffect(reflectedRay, level, kR, k));
+            java.util.List<Ray> reflectedBeam = constructBeam(intersection.point, r, intersection.normal, intersection.material.blurRadius);
+            Color avgColor = Color.BLACK;
+            for (Ray ray : reflectedBeam) {
+                avgColor = avgColor.add(calcGlobalEffect(ray, level, kR, k));
+            }
+            color = color.add(avgColor.reduce(reflectedBeam.size()));
         }
 
         // Calculate refraction (transparency)
         Double3 kT = intersection.material.kT;
         if (kT.product(k).isGreaterThan(MIN_CALC_COLOR_K)) {
             Vector t = intersection.v;
-            Ray refractedRay = new Ray(intersection.point, t, intersection.normal);
-            color = color.add(calcGlobalEffect(refractedRay, level, kT, k));
+            java.util.List<Ray> refractedBeam = constructBeam(intersection.point, t, intersection.normal, intersection.material.blurRadius);
+            Color avgColor = Color.BLACK;
+            for (Ray ray : refractedBeam) {
+                avgColor = avgColor.add(calcGlobalEffect(ray, level, kT, k));
+            }
+            color = color.add(avgColor.reduce(refractedBeam.size()));
         }
 
         return color;
@@ -139,6 +151,57 @@ class SimpleRayTracer extends RayTracerBase {
         }
 
         return calcColor(closest, level - 1, kkx).scale(kx);
+    }
+
+    /**
+     * Constructs a scattered beam of rays around a central direction vector for glossy surfaces.
+     * Uses Jittered Super-Sampling on a virtual target plane.
+     * * @param p          the origin point
+     * @param dir        the central ideal direction vector
+     * @param normal     the normal vector at the origin point
+     * @param blurRadius the radius of the blur target area (0 means perfect reflection)
+     * @return a list of rays representing the beam
+     */
+    private java.util.List<Ray> constructBeam(Point p, Vector dir, Vector normal, double blurRadius) {
+        // Perfect mirror/glass, no scatter needed (saves performance)
+        if (primitives.Util.isZero(blurRadius)) {
+            return java.util.List.of(new Ray(p, dir, normal));
+        }
+
+        java.util.List<Ray> beam = new java.util.LinkedList<>();
+        Point pc = p.add(dir); // Virtual target plane at distance 1.0
+
+        // Find two orthogonal vectors to the direction to build the grid
+        Vector vUp;
+        try {
+            // Attempt cross product with X-Axis. Throws exception if parallel.
+            vUp = dir.crossProduct(Vector.AXIS_X).normalize();
+        } catch (IllegalArgumentException e) {
+            // If dir is parallel to X-Axis, safely use Y-Axis.
+            vUp = dir.crossProduct(Vector.AXIS_Y).normalize();
+        }
+        Vector vRight = dir.crossProduct(vUp).normalize();
+
+        int gridSize = (int) Math.sqrt(GLOSSY_BEAM_SIZE);
+        double subGridSize = (blurRadius * 2) / gridSize;
+
+        for (int row = 0; row < gridSize; row++) {
+            for (int col = 0; col < gridSize; col++) {
+                double dy = -(row - (gridSize - 1) / 2d) * subGridSize;
+                double dx = (col - (gridSize - 1) / 2d) * subGridSize;
+
+                // Jittering for glossy rays
+                double jitterX = (Math.random() - 0.5) * subGridSize;
+                double jitterY = (Math.random() - 0.5) * subGridSize;
+
+                Point target = pc;
+                if (!primitives.Util.isZero(dx + jitterX)) target = target.add(vRight.scale(dx + jitterX));
+                if (!primitives.Util.isZero(dy + jitterY)) target = target.add(vUp.scale(dy + jitterY));
+
+                beam.add(new Ray(p, target.subtract(p), normal));
+            }
+        }
+        return beam;
     }
 
     /**

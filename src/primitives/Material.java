@@ -27,6 +27,22 @@ public class Material {
     /** Reflection coefficient (default {@link Double3#ZERO}). */
     public Double3 kR = Double3.ZERO;
 
+    //Anti-Aliasing improving
+    /** * Radius for blurry reflections/refractions (Glossy surfaces).
+     * 0.0 means a perfect mirror/glass.
+     */
+    public double blurRadius = 0.0;
+
+    /**
+     * Sets the blur radius for glossy reflections and refractions.
+     * @param blurRadius the radius of the target area for scattered rays
+     * @return this material (builder pattern)
+     */
+    public Material setBlurRadius(double blurRadius) {
+        this.blurRadius = blurRadius;
+        return this;
+    }
+
     // ------------------------------------------------------------------
     // Chained setters for kT
     // ------------------------------------------------------------------
@@ -159,4 +175,5 @@ public class Material {
         this.nShininess = nShininess;
         return this;
     }
+
 }
