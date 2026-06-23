@@ -24,7 +24,7 @@ public class Stage9PostTest {
 
         // Mirror wall gets a SMALL blur radius (0.4) for a premium brushed metal / glossy mirror look!
         // Highly reflective (KR = 0.85) so it behaves like a real mirror.
-        Material mirrorWall = new Material().setKD(0.0).setKS(0.5).setShininess(100).setKR(0.85).setBlurRadius(0.1);
+        Material mirrorWall = new Material().setKD(0.0).setKS(0.5).setShininess(100).setKR(0.85).setBlurRadius(0.05);
 
         Material shapeMat = new Material().setKD(0.8).setKS(0.4).setShininess(50);
 

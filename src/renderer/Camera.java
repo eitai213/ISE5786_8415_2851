@@ -6,14 +6,16 @@ import primitives.Ray;
 import primitives.Vector;
 import scene.Scene;
 
+import java.util.LinkedList;
 import java.util.MissingResourceException;
+import java.util.stream.IntStream;
 
 import static primitives.Util.isZero;
 
 /**
  * Camera class represents a camera in 3D space that views a scene through a view plane.
  * Uses the Builder design pattern for construction.
- * Supports Anti-Aliasing (Jittered Super-Sampling) and Multithreading.
+ * Supports Anti-Aliasing, Adaptive Super-Sampling, and dual-mode Multithreading.
  */
 public class Camera implements Cloneable {
 
@@ -36,19 +38,38 @@ public class Camera implements Cloneable {
     private ImageWriter imageWriter;
     private RayTracerBase rayTracer;
 
-    /** Anti-aliasing factor (default 1 means no anti-aliasing). */
+    /** Anti-aliasing factor (grid size for standard super-sampling). */
     private int antiAliasingFactor = 1;
 
-    /** Number of threads for multithreading (default 1 means no multithreading). */
-    private int threadsCount = 1;
+    /** Toggle for Adaptive Super-Sampling strategy. */
+    private boolean adaptiveSampling = false;
 
-    /** Interval for printing progress using PixelManager (default 0 means no printing). */
+    /** Maximum recursion depth for adaptive super-sampling. */
+    private int maxAdaptiveDepth = 3;
+
+    /** Number of threads for multithreading: 0=none, -1=stream, -2=auto, >=1=count. */
+    private int threadsCount = 0;
+
+    /** Spare threads constant when using auto calculation. */
+    private static final int SPARE_THREADS = 2;
+
+    /** Interval for printing progress using PixelManager (0 means no printing). */
     private double printInterval = 0;
+
+    /** Global pixel manager instance for the current rendering session. */
+    private PixelManager pixelManager;
 
     private Camera() {}
 
     public static Builder getBuilder() {
         return new Builder();
+    }
+
+    /**
+     * Constructs a ray passing through a specific point on the view plane.
+     */
+    private Ray constructRayAtPoint(Point point) {
+        return new Ray(location, point.subtract(location));
     }
 
     /**
@@ -59,95 +80,133 @@ public class Camera implements Cloneable {
      * @return A Ray starting from the camera location and going through the pixel center.
      */
     public Ray constructRay(int j, int i) {
-        Point pIJ = viewPlaneCenter;
+        Point pIJ = getPixelCenter(j, i);
+        Vector direction = pIJ.subtract(location);
+        return new Ray(location, direction);
+    }
 
+    /**
+     * Helper to compute the absolute center point of a given pixel coordinate.
+     */
+    private Point getPixelCenter(int j, int i) {
+        Point pIJ = viewPlaneCenter;
         double yI = -1 * ((i - (nY - 1) / 2.0) * pixelHeight);
         double xJ = (j - (nX - 1) / 2.0) * pixelWidth;
 
         if (!isZero(yI)) pIJ = pIJ.add(vUp.scale(yI));
         if (!isZero(xJ)) pIJ = pIJ.add(vRight.scale(xJ));
-
-        Vector direction = pIJ.subtract(location);
-        return new Ray(location, direction);
+        return pIJ;
     }
+
     /**
-     * Renders the image by casting rays for every pixel.
-     * Supports multi-threading using PixelManager for improved performance.
+     * Renders the image by routing to the selected multi-threading mode.
      * @return the camera instance
      */
     public Camera renderImage() {
-        // If multithreading is disabled (threadsCount == 1), run sequentially
-        if (threadsCount == 1) {
-            for (int i = 0; i < nY; i++) {
-                for (int j = 0; j < nX; j++) {
-                    castRay(j, i);
-                }
-            }
-        } else {
-            // Stage 9: Multithreading Implementation using PixelManager
-            PixelManager pixelManager = new PixelManager(nY, nX, printInterval);
-            Thread[] threads = new Thread[threadsCount];
+        // Initialize the shared resource pixel manager
+        this.pixelManager = new PixelManager(nY, nX, printInterval);
 
-            for (int i = 0; i < threadsCount; i++) {
-                threads[i] = new Thread(() -> {
-                    // Each thread asks the manager for the next available pixel
-                    for (PixelManager.Pixel pixel = pixelManager.nextPixel(); pixel != null; pixel = pixelManager.nextPixel()) {
-                        castRay(pixel.col(), pixel.row());
-                        pixelManager.pixelDone(); // Fix: Notify manager that the pixel processing is completed
-                    }
-                });
-            }
+        return switch (threadsCount) {
+            case 0  -> renderImageNoThreads();
+            case -1 -> renderImageStream();
+            default -> renderImageRawThreads();
+        };
+    }
 
-            // Start all threads
-            for (Thread thread : threads) {
-                thread.start();
-            }
-
-            // Wait for all threads to finish
-            for (Thread thread : threads) {
-                try {
-                    thread.join();
-                } catch (InterruptedException ignore) {
-                    // Ignore interruption
-                }
+    /**
+     * Standard sequential rendering loop (No Multi-threading).
+     */
+    private Camera renderImageNoThreads() {
+        for (int i = 0; i < nY; i++) {
+            for (int j = 0; j < nX; j++) {
+                castRay(j, i);
             }
         }
         return this;
     }
 
     /**
-     * Casts a beam of rays (or a single ray) for a specific pixel and writes the color.
-     * Incorporates Jittered Super-Sampling for anti-aliasing.
+     * Multi-threaded rendering using Java Parallel Streams mechanism.
+     */
+    private Camera renderImageStream() {
+        IntStream.range(0, nY).parallel().forEach(i ->
+                IntStream.range(0, nX).parallel().forEach(j ->
+                        castRay(j, i)
+                )
+        );
+        return this;
+    }
+
+    /**
+     * Multi-threaded rendering using a managed pool of fixed/clever raw threads.
+     */
+    private Camera renderImageRawThreads() {
+        var threads = new LinkedList<Thread>();
+        int count = threadsCount;
+
+        while (count > 0) {
+            threads.add(new Thread(() -> {
+                PixelManager.Pixel pixel;
+                while ((pixel = pixelManager.nextPixel()) != null) {
+                    castRay(pixel.col(), pixel.row());
+                }
+            }));
+            count--;
+        }
+
+        // Fire all raw threads
+        for (Thread thread : threads) {
+            thread.start();
+        }
+
+        // Await synchronization barrier
+        try {
+            for (Thread thread : threads) {
+                thread.join();
+            }
+        } catch (InterruptedException ignore) {}
+
+        return this;
+    }
+
+    /**
+     * Casts a beam of rays (standard, jittered, or adaptive) for a specific pixel coordinate.
      * @param j pixel X coordinate
      * @param i pixel Y coordinate
      */
     private void castRay(int j, int i) {
-        // If anti-aliasing is disabled, use the standard single ray for performance
-        if (antiAliasingFactor == 1) {
+        Color finalColor;
+        Point pIJ = getPixelCenter(j, i);
+
+        if (adaptiveSampling && antiAliasingFactor > 1) {
+            // Execute Adaptive Super-Sampling implementation
+            finalColor = castRayAdaptive(pIJ);
+        } else if (antiAliasingFactor > 1) {
+            // Execute standard Jittered Super-Sampling from Stage 9
+            finalColor = castRayJittered(pIJ);
+        } else {
+            // Standard single ray path
             Ray ray = constructRay(j, i);
-            Color color = rayTracer.traceRay(ray);
-            imageWriter.writePixel(j, i, color);
-            return;
+            finalColor = rayTracer.traceRay(ray);
         }
 
-        Point pIJ = viewPlaneCenter;
-        double yI = -1 * ((i - (nY - 1) / 2.0) * pixelHeight);
-        double xJ = (j - (nX - 1) / 2.0) * pixelWidth;
+        imageWriter.writePixel(j, i, finalColor);
+        pixelManager.pixelDone(); // Must be called exactly once per pixel
+    }
 
-        if (!isZero(yI)) pIJ = pIJ.add(vUp.scale(yI));
-        if (!isZero(xJ)) pIJ = pIJ.add(vRight.scale(xJ));
-
+    /**
+     * Refactored classic Jittered Super-Sampling loop.
+     */
+    private Color castRayJittered(Point pIJ) {
         Color color = Color.BLACK;
         double subPixelWidth = pixelWidth / antiAliasingFactor;
         double subPixelHeight = pixelHeight / antiAliasingFactor;
 
-        // Generate a jittered grid of rays
         for (int row = 0; row < antiAliasingFactor; row++) {
             for (int col = 0; col < antiAliasingFactor; col++) {
                 double dy = -(row - (antiAliasingFactor - 1) / 2d) * subPixelHeight;
                 double dx = (col - (antiAliasingFactor - 1) / 2d) * subPixelWidth;
 
-                // Jittering: random shift within the sub-pixel bounds
                 double jitterX = (Math.random() - 0.5) * subPixelWidth;
                 double jitterY = (Math.random() - 0.5) * subPixelHeight;
 
@@ -155,14 +214,82 @@ public class Camera implements Cloneable {
                 if (!isZero(dx + jitterX)) target = target.add(vRight.scale(dx + jitterX));
                 if (!isZero(dy + jitterY)) target = target.add(vUp.scale(dy + jitterY));
 
-                Ray ray = new Ray(location, target.subtract(location));
-                color = color.add(rayTracer.traceRay(ray));
+                color = color.add(rayTracer.traceRay(constructRayAtPoint(target)));
             }
         }
+        return color.reduce(antiAliasingFactor * antiAliasingFactor);
+    }
 
-        // Calculate the average color of the beam
-        color = color.reduce(antiAliasingFactor * antiAliasingFactor);
-        imageWriter.writePixel(j, i, color);
+    /**
+     * Adaptive Super-Sampling entry logic. Sets up the primary corner positions and samples.
+     */
+    private Color castRayAdaptive(Point pIJ) {
+        double halfWidth = pixelWidth / 2d;
+        double halfHeight = pixelHeight / 2d;
+
+        // Determine 4 main corners of the current pixel area
+        Point pTL = pIJ.add(vUp.scale(halfHeight)).add(vRight.scale(-halfWidth));
+        Point pTR = pIJ.add(vUp.scale(halfHeight)).add(vRight.scale(halfWidth));
+        Point pBL = pIJ.add(vUp.scale(-halfHeight)).add(vRight.scale(-halfWidth));
+        Point pBR = pIJ.add(vUp.scale(-halfHeight)).add(vRight.scale(halfWidth));
+
+        Color cTL = rayTracer.traceRay(constructRayAtPoint(pTL));
+        Color cTR = rayTracer.traceRay(constructRayAtPoint(pTR));
+        Color cBL = rayTracer.traceRay(constructRayAtPoint(pBL));
+        Color cBR = rayTracer.traceRay(constructRayAtPoint(pBR));
+
+        // Delegate to the optimized recursive subdivision method
+        return adaptiveSamplingRecursive(1, pIJ, pixelWidth, pixelHeight, cTL, cTR, cBL, cBR);
+    }
+
+    /**
+     * Recursive quad-tree adaptive sampler. Avoids recalculating shared edge and center samples.
+     */
+    private Color adaptiveSamplingRecursive(int depth, Point center, double w, double h,
+                                            Color cTL, Color cTR, Color cBL, Color cBR) {
+        // Base Condition: stop if maximum depth achieved or corner colors match threshold tolerance
+        if (depth == maxAdaptiveDepth || cTL.equalColors(cTR, cBL, cBR)) {
+            return cTL.add(cTR, cBL, cBR).reduce(4);
+        }
+
+        double nextW = w / 2d;
+        double nextH = h / 2d;
+        double quarterW = w / 4d;
+        double quarterH = h / 4d;
+
+        // Generate positions for cross-sections (mid-points and exact center)
+        Point pTop    = center.add(vUp.scale(nextH));
+        Point pBottom = center.add(vUp.scale(-nextH));
+        Point pLeft   = center.add(vRight.scale(-nextW));
+        Point pRight  = center.add(vRight.scale(nextW));
+        Point pCenter = center;
+
+        // Sample colors for new cross-sections
+        Color cTop    = rayTracer.traceRay(constructRayAtPoint(pTop));
+        Color cBottom = rayTracer.traceRay(constructRayAtPoint(pBottom));
+        Color cLeft   = rayTracer.traceRay(constructRayAtPoint(pLeft));
+        Color cRight  = rayTracer.traceRay(constructRayAtPoint(pRight));
+        Color cCenter = rayTracer.traceRay(constructRayAtPoint(pCenter));
+
+        // Subdivide recursively into 4 separate quad-cells, reusing current edge colors
+        Color topLeftQuadrant = adaptiveSamplingRecursive(depth + 1,
+                center.add(vUp.scale(quarterH)).add(vRight.scale(-quarterW)), nextW, nextH,
+                cTL, cTop, cLeft, cCenter);
+
+        Color topRightQuadrant = adaptiveSamplingRecursive(depth + 1,
+                center.add(vUp.scale(quarterH)).add(vRight.scale(quarterW)), nextW, nextH,
+                cTop, cTR, cCenter, cRight);
+
+        Color bottomLeftQuadrant = adaptiveSamplingRecursive(depth + 1,
+                center.add(vUp.scale(-quarterH)).add(vRight.scale(-quarterW)), nextW, nextH,
+                cLeft, cCenter, cBL, cBottom);
+
+        Color bottomRightQuadrant = adaptiveSamplingRecursive(depth + 1,
+                center.add(vUp.scale(-quarterH)).add(vRight.scale(quarterW)), nextW, nextH,
+                cCenter, cRight, cBottom, cBR);
+
+        // Compute combined normalized sub-quadrant averages
+        return topLeftQuadrant.add(topRightQuadrant, bottomLeftQuadrant, bottomRightQuadrant).reduce(4);
     }
 
     public Camera printGrid(int interval, Color color) {
@@ -233,7 +360,7 @@ public class Camera implements Cloneable {
         }
 
         /**
-         * Sets the anti-aliasing factor (grid size for super-sampling).
+         * Sets the anti-aliasing factor (grid size for standard super-sampling).
          */
         public Builder setAntiAliasing(int factor) {
             if (factor < 1) throw new IllegalArgumentException("Anti-aliasing factor must be at least 1");
@@ -242,18 +369,39 @@ public class Camera implements Cloneable {
         }
 
         /**
-         * Sets the number of threads to be used for rendering.
-         * @param threads number of threads (1 means no multithreading)
+         * Enables or disables Adaptive Super-Sampling strategy.
          */
-        public Builder setMultithreading(int threads) {
-            if (threads < 1) throw new IllegalArgumentException("Number of threads must be at least 1");
-            camera.threadsCount = threads;
+        public Builder setAdaptiveSampling(boolean enable) {
+            camera.adaptiveSampling = enable;
             return this;
         }
 
         /**
-         * Sets the interval for printing the progress percentage (for debug and tracking).
-         * @param interval the print interval in seconds/percentage
+         * Sets the maximum recursion depth limit for the adaptive quad-tree.
+         */
+        public Builder setMaxAdaptiveDepth(int depth) {
+            if (depth < 1) throw new IllegalArgumentException("Max adaptive depth must be at least 1");
+            camera.maxAdaptiveDepth = depth;
+            return this;
+        }
+
+        /**
+         * Sets the multi-threading configuration seamlessly from the tests.
+         * @param threads: 0=none, -1=parallel streams, -2=auto raw threads, >=1=explicit count.
+         */
+        public Builder setMultithreading(int threads) {
+            if (threads < -2) throw new IllegalArgumentException("Multithreading must be -2 or higher");
+            if (threads >= -1) {
+                camera.threadsCount = threads;
+            } else { // Case: -2 (Automatic selection)
+                int cores = Runtime.getRuntime().availableProcessors();
+                camera.threadsCount = cores <= 2 ? 1 : cores - SPARE_THREADS;
+            }
+            return this;
+        }
+
+        /**
+         * Sets the interval for printing the progress percentage.
          */
         public Builder setDebugPrint(double interval) {
             camera.printInterval = interval;
