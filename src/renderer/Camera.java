@@ -387,6 +387,7 @@ public class Camera implements Cloneable {
 
         /**
          * Sets the multi-threading configuration seamlessly from the tests.
+         *
          * @param threads: 0=none, -1=parallel streams, -2=auto raw threads, >=1=explicit count.
          */
         public Builder setMultithreading(int threads) {
@@ -477,6 +478,16 @@ public class Camera implements Cloneable {
             } else {
                 throw new IllegalArgumentException("Unsupported ray tracer type");
             }
+            return this;
+        }
+
+        public Builder setRayTracer(SimpleRayTracer simpleRayTracer) {
+            camera.rayTracer = simpleRayTracer;
+            return this;
+        }
+
+        public Builder setImageWriter(ImageWriter imageWriter) {
+            camera.imageWriter = imageWriter;
             return this;
         }
     }

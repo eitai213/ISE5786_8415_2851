@@ -49,7 +49,7 @@ public class Point {
      * Uses Double3.add to adhere to the DRY principle.
      *
      * @param vector the vector to add to this point
-     * @return a new Point representing the location after moving by the vector
+     * @return a new Point after moving by the vector
      */
     public Point add(Vector vector) {
         return new Point(this._xyz.add(vector._xyz));
@@ -63,12 +63,10 @@ public class Point {
      * @return the squared distance between the two points
      */
     public final double distanceSquared(Point other) {
-        // Accessing record fields via accessor methods _d1(), _d2(), _d3()
         double dx = this._xyz._d1() - other._xyz._d1();
         double dy = this._xyz._d2() - other._xyz._d2();
         double dz = this._xyz._d3() - other._xyz._d3();
 
-        // Using direct multiplication instead of Math.pow
         return dx * dx + dy * dy + dz * dz;
     }
 
@@ -94,6 +92,11 @@ public class Point {
 
     @Override
     public String toString() {
-        return "Point: " + _xyz;
+        return "Point " + _xyz.toString();
     }
+
+    // for MP2 AABB
+    public double getX() { return _xyz._d1(); }
+    public double getY() { return _xyz._d2(); }
+    public double getZ() { return _xyz._d3(); }
 }

@@ -3,6 +3,8 @@ package renderer;
 import org.junit.jupiter.api.Test;
 import primitives.Color;
 
+import static java.awt.Color.*;
+
 /**
  * Tests for the ImageWriter class.
  */
@@ -14,8 +16,8 @@ class ImageWriterTests {
         int nY = 500;
         int step = 50;
 
-        Color gridColor = new Color(255, 0, 0);   // Red
-        Color bgColor = new Color(255, 255, 0);   // Yellow
+        Color gridColor = new Color(RED);
+        Color bgColor = new Color(YELLOW);
 
         ImageWriter imageWriter = new ImageWriter(nX, nY);
 

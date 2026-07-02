@@ -13,7 +13,14 @@ public final class Sphere extends RadialGeometry {
     public Sphere(Point center, double radius) {
         super(radius);
         this._center = center;
+        // AABB (Bounding Box)
+        this.box = new geometries.api.BoundingBox(
+                _center.getX() - radius, _center.getX() + radius,
+                _center.getY() - radius, _center.getY() + radius,
+                _center.getZ() - radius, _center.getZ() + radius
+        );
     }
+
 
     @Override
     public Vector getNormal(Point point) {
