@@ -6,7 +6,7 @@ import primitives.Point;
 import primitives.Vector;
 
 /**
- * Geometry is the base abstract class for all geometric objects.
+ * Geometry is the base abstract class for all geometric objects...
  */
 public abstract class Geometry extends Intersectable{
 
